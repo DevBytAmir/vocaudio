@@ -1,0 +1,21 @@
+__pycache__/
+.venv/
+.pytest_cache/
+
+
+# IDEs
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Generated audio files
+*.mp3
+*.wav
+*.ogg
+
+# Local configuration
+config.json
+*.local.json
