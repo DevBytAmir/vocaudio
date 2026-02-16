@@ -10,5 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - MIT license.
+- `vocaudio -i deck.json -o study.mp3` reads a JSON deck and speaks each word and its translation into one MP3, with Google Text-to-Speech.
+- Spoken section titles, and `--no-titles` to leave them out.
+- `--lang-source` and `--lang-target`, which override the languages in the deck's `meta`.
 
 [Unreleased]: https://github.com/DevBytAmir/vocaudio/commits/main

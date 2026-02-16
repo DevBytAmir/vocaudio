@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "title": "Example Deck",
+    "lang_source": "fi",
+    "lang_target": "en"
+  },
+  "sections": [
+    {
+      "id": "nouns",
+      "title_source": "Substantiivit",
+      "title_target": "Nouns",
+      "tags": ["nouns"],
+      "words": [
+        { "source": "koira", "target": "dog" },
+        { "source": "kissa", "target": "cat" },
+        { "source": "talo", "target": "house" }
+      ]
+    },
+    {
+      "id": "verbs",
+      "title_source": "Verbit",
+      "title_target": "Verbs",
+      "tags": ["verbs"],
+      "words": [
+        { "source": "mennä", "target": "to go" },
+        { "source": "syödä", "target": "to eat" },
+        { "source": "juoda", "target": "to drink" }
+      ]
+    }
+  ]
+}
