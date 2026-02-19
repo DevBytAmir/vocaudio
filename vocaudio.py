@@ -40,9 +40,20 @@ from pydub import AudioSegment
 # ---------------------------------------------------------------------------
 
 
-PAUSE_SOURCE_MS = 1500
-PAUSE_TARGET_MS = 1000
-PAUSE_SECTION_MS = 3000
+# Timing and repetition presets for each named study mode.
+#
+# Each value is a tuple of:
+#   (pause_source_ms, pause_target_ms, pause_section_ms, repeat_source)
+#
+# These defaults can be overridden individually by CLI flags.
+MODE_PRESETS: dict[str, tuple[int, int, int, int]] = {
+    "learning": (1500, 1000, 3000, 2),
+    "test":     (4000,  500, 3000, 1),
+    "speed":    ( 600,  400, 1500, 2),
+}
+
+# Sentinel used to distinguish argparse defaults from explicit user values.
+_UNSET = object()
 
 
 # ---------------------------------------------------------------------------
@@ -77,7 +88,7 @@ def _die(msg: str) -> NoReturn:
 # ---------------------------------------------------------------------------
 
 
-def tts_segment(text: str, lang: str) -> AudioSegment:
+def tts_segment(text: str, lang: str, slow: bool = False) -> AudioSegment:
     """Convert text to an AudioSegment using Google Text-to-Speech.
 
     gTTS writes audio to a file rather than a buffer, so a temporary MP3
@@ -86,6 +97,8 @@ def tts_segment(text: str, lang: str) -> AudioSegment:
     Args:
         text: Text to synthesize.
         lang: BCP-47 language code recognised by gTTS (e.g. ``"en"``, ``"fi"``).
+        slow: Whether to request slower pronunciation. Useful for phonetically
+            complex languages at the beginner stage.
 
     Returns:
         AudioSegment containing the synthesized speech.
@@ -97,7 +110,7 @@ def tts_segment(text: str, lang: str) -> AudioSegment:
     with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
         tmp_path = f.name
     try:
-        gTTS(text=text, lang=lang).save(tmp_path)
+        gTTS(text=text, lang=lang, slow=slow).save(tmp_path)
         return AudioSegment.from_mp3(tmp_path)
     finally:
         os.unlink(tmp_path)
@@ -140,20 +153,49 @@ def build_section_title(section: dict, cfg: argparse.Namespace) -> AudioSegment:
     title_tgt = section.get("title_target", "")
 
     if title_src:
-        audio += tts_segment(title_src, cfg.lang_source)
+        audio += tts_segment(title_src, cfg.lang_source, slow=cfg.slow)
     if title_src and title_tgt:
         audio += silence(400)
     if title_tgt:
         audio += tts_segment(title_tgt, cfg.lang_target)
 
-    audio += silence(PAUSE_SECTION_MS)
+    audio += silence(cfg.pause_section)
     return audio
+
+
+def _repeated(
+    text: str,
+    lang: str,
+    slow: bool,
+    n: int,
+    gap_ms: int,
+) -> AudioSegment:
+    """Speak a single phrase n times with a gap between each utterance.
+
+    Args:
+        text: Text to synthesize.
+        lang: BCP-47 language code.
+        slow: Whether to use slow TTS.
+        n: Number of repetitions.
+        gap_ms: Silence in milliseconds inserted between repetitions.
+
+    Returns:
+        AudioSegment containing the repeated phrase.
+    """
+    seg = AudioSegment.empty()
+    for i in range(n):
+        if i > 0:
+            seg += silence(gap_ms)
+        seg += tts_segment(text, lang, slow=slow)
+    return seg
 
 
 def build_pair(source: str, target: str, cfg: argparse.Namespace) -> AudioSegment:
     """Build the audio sequence for a single vocabulary pair.
 
-    The source is spoken once, followed by the target, with fixed pauses.
+    Normal (learn)::
+
+        source x N -> pause -> target x M -> pause
 
     Args:
         source: Word or phrase in the language being learned.
@@ -163,10 +205,12 @@ def build_pair(source: str, target: str, cfg: argparse.Namespace) -> AudioSegmen
     Returns:
         AudioSegment representing the complete vocabulary sequence.
     """
-    audio  = tts_segment(source, cfg.lang_source)
-    audio += silence(PAUSE_SOURCE_MS)
-    audio += tts_segment(target, cfg.lang_target)
-    audio += silence(PAUSE_TARGET_MS)
+    gap = cfg.pause_between_repeats
+
+    audio  = _repeated(source, cfg.lang_source, cfg.slow, cfg.repeat_source, gap)
+    audio += silence(cfg.pause_source)
+    audio += _repeated(target, cfg.lang_target, False,    cfg.repeat_target, gap)
+    audio += silence(cfg.pause_target)
 
     return audio
 
@@ -227,10 +271,34 @@ def generate(sections: list, cfg: argparse.Namespace) -> AudioSegment:
                 file=sys.stderr,
             )
 
-        combined += silence(PAUSE_SECTION_MS)
+        combined += silence(cfg.pause_section)
 
     _err()
     return combined
+
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+
+
+def apply_mode_defaults(cfg: argparse.Namespace) -> None:
+    """Fill timing and repetition defaults from the selected study-mode preset.
+
+    Only attributes that are still unset (``None`` or ``_UNSET``) are
+    updated; explicit CLI overrides are preserved.
+
+    Args:
+        cfg: Parsed CLI namespace (mutated in place).
+    """
+    pause_src, pause_tgt, pause_sec, rep_src = MODE_PRESETS[cfg.mode]
+
+    if cfg.pause_source          is None:   cfg.pause_source          = pause_src
+    if cfg.pause_target          is None:   cfg.pause_target          = pause_tgt
+    if cfg.pause_section         is None:   cfg.pause_section         = pause_sec
+    if cfg.repeat_source         is None:   cfg.repeat_source         = rep_src
+    if cfg.repeat_target         is _UNSET: cfg.repeat_target         = 1
+    if cfg.pause_between_repeats is _UNSET: cfg.pause_between_repeats = 600
 
 
 # ---------------------------------------------------------------------------
@@ -249,6 +317,11 @@ def build_parser() -> argparse.ArgumentParser:
         description="Generate a language vocabulary audio MP3 from a JSON deck.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
+modes:
+  learning  source x2 -> target x1  standard listen-and-learn
+  test      source x1 -> long pause -> target  self-testing with recall gap
+  speed     rapid cycling through all pairs
+
 examples:
   %(prog)s -i deck.json
         """,
@@ -288,6 +361,65 @@ examples:
             "gTTS language code for the native reference language "
             "(overrides deck meta; e.g. en, fr, es)"
         ),
+    )
+
+    g = p.add_argument_group("study mode")
+    g.add_argument(
+        "--mode",
+        choices=["learning", "test", "speed"],
+        default="learning",
+        help="Timing preset (default: learning)",
+    )
+
+    g = p.add_argument_group("repetition")
+    g.add_argument(
+        "--repeat-source",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Times to say the source word per entry (overrides mode preset)",
+    )
+    g.add_argument(
+        "--repeat-target",
+        type=int,
+        default=_UNSET,
+        metavar="N",
+        help="Times to say the target word per entry (default: 1)",
+    )
+    g.add_argument(
+        "--slow",
+        action="store_true",
+        help="Request slower TTS pronunciation for the source language",
+    )
+
+    g = p.add_argument_group("pauses (milliseconds - each overrides mode preset)")
+    g.add_argument(
+        "--pause-source",
+        type=int,
+        default=None,
+        metavar="MS",
+        help="Silence after the source word",
+    )
+    g.add_argument(
+        "--pause-target",
+        type=int,
+        default=None,
+        metavar="MS",
+        help="Silence after the target word",
+    )
+    g.add_argument(
+        "--pause-section",
+        type=int,
+        default=None,
+        metavar="MS",
+        help="Silence between sections",
+    )
+    g.add_argument(
+        "--pause-between-repeats",
+        type=int,
+        default=_UNSET,
+        metavar="MS",
+        help="Silence between repeated utterances (default: 600)",
     )
 
     g = p.add_argument_group("presentation")
@@ -373,6 +505,7 @@ def main() -> None:
     deck      = load_deck(deck_path)
 
     resolve_languages(cfg, deck.get("meta", {}))
+    apply_mode_defaults(cfg)
 
     sections = deck.get("sections", [])
     if not sections:
@@ -380,6 +513,7 @@ def main() -> None:
 
     _err(f"\n{'━'*56}")
     _err(f"  vocaudio  v{__version__}")
+    _err(f"  Mode      : {cfg.mode.upper()}")
     _err(f"  Sections  : {len(sections)}")
     _err(f"  Output    : {cfg.output}")
     _err(f"{'━'*56}")
