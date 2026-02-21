@@ -38,6 +38,7 @@ def make_cfg(**kwargs) -> argparse.Namespace:
         lang_source="fi",
         lang_target="en",
         mode="learning",
+        reverse=False,
         slow=False,
         no_titles=False,
         repeat_source=None,
@@ -206,6 +207,10 @@ class TestBuildParser:
         with pytest.raises(SystemExit):
             self.parser.parse_args(["-i", "deck.json", "--mode", "invalid"])
 
+    def test_reverse_flag(self):
+        cfg = self.parser.parse_args(["-i", "deck.json", "--reverse"])
+        assert cfg.reverse is True
+
     def test_slow_flag(self):
         cfg = self.parser.parse_args(["-i", "deck.json", "--slow"])
         assert cfg.slow is True
@@ -282,15 +287,23 @@ class TestBuildPair:
     @patch("vocaudio.tts_segment", return_value=_mock_segment())
     @patch("vocaudio.silence",     return_value=_mock_segment())
     def test_normal_calls_source_first(self, _sil, mock_tts):
-        cfg = self._make_audio_cfg(lang_source="fi", lang_target="en")
+        cfg = self._make_audio_cfg(reverse=False, lang_source="fi", lang_target="en")
         vocaudio.build_pair("koira", "dog", cfg)
         calls = [c.args[1] for c in mock_tts.call_args_list]
         assert calls.index("fi") < calls.index("en")
 
     @patch("vocaudio.tts_segment", return_value=_mock_segment())
     @patch("vocaudio.silence",     return_value=_mock_segment())
+    def test_reverse_calls_target_first(self, _sil, mock_tts):
+        cfg = self._make_audio_cfg(reverse=True, lang_source="fi", lang_target="en")
+        vocaudio.build_pair("koira", "dog", cfg)
+        calls = [c.args[1] for c in mock_tts.call_args_list]
+        assert calls.index("en") < calls.index("fi")
+
+    @patch("vocaudio.tts_segment", return_value=_mock_segment())
+    @patch("vocaudio.silence",     return_value=_mock_segment())
     def test_repeat_source_count(self, _sil, mock_tts):
-        cfg = self._make_audio_cfg(repeat_source=3, lang_source="fi", lang_target="en")
+        cfg = self._make_audio_cfg(reverse=False, repeat_source=3, lang_source="fi", lang_target="en")
         vocaudio.build_pair("koira", "dog", cfg)
         fi_calls = [c for c in mock_tts.call_args_list if c.args[1] == "fi"]
         assert len(fi_calls) == 3

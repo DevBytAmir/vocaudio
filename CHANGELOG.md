@@ -15,5 +15,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--lang-source` and `--lang-target`, which override the languages in the deck's `meta`.
 - Study modes `learning`, `test` and `speed` with `--mode`.
 - `--repeat-source`, `--repeat-target`, `--pause-source`, `--pause-target`, `--pause-section`, `--pause-between-repeats` and `--slow`.
+- `--reverse` plays the translation first.
 
 [Unreleased]: https://github.com/DevBytAmir/vocaudio/commits/main

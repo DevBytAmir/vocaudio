@@ -12,6 +12,7 @@ Workflow::
 Typical usage::
 
     vocaudio -i deck.json
+    vocaudio -i deck.json --mode test --reverse
 
 Terminology:
 
@@ -193,9 +194,15 @@ def _repeated(
 def build_pair(source: str, target: str, cfg: argparse.Namespace) -> AudioSegment:
     """Build the audio sequence for a single vocabulary pair.
 
+    Playback order is determined by the ``cfg.reverse`` flag:
+
     Normal (learn)::
 
         source x N -> pause -> target x M -> pause
+
+    Reverse (recall)::
+
+        target x M -> pause -> source x N -> pause
 
     Args:
         source: Word or phrase in the language being learned.
@@ -207,10 +214,16 @@ def build_pair(source: str, target: str, cfg: argparse.Namespace) -> AudioSegmen
     """
     gap = cfg.pause_between_repeats
 
-    audio  = _repeated(source, cfg.lang_source, cfg.slow, cfg.repeat_source, gap)
-    audio += silence(cfg.pause_source)
-    audio += _repeated(target, cfg.lang_target, False,    cfg.repeat_target, gap)
-    audio += silence(cfg.pause_target)
+    if cfg.reverse:
+        audio  = _repeated(target, cfg.lang_target, False,    cfg.repeat_target, gap)
+        audio += silence(cfg.pause_target)
+        audio += _repeated(source, cfg.lang_source, cfg.slow, cfg.repeat_source, gap)
+        audio += silence(cfg.pause_source)
+    else:
+        audio  = _repeated(source, cfg.lang_source, cfg.slow, cfg.repeat_source, gap)
+        audio += silence(cfg.pause_source)
+        audio += _repeated(target, cfg.lang_target, False,    cfg.repeat_target, gap)
+        audio += silence(cfg.pause_target)
 
     return audio
 
@@ -370,6 +383,11 @@ examples:
         default="learning",
         help="Timing preset (default: learning)",
     )
+    g.add_argument(
+        "--reverse",
+        action="store_true",
+        help="Hear native language first - harder self-test direction",
+    )
 
     g = p.add_argument_group("repetition")
     g.add_argument(
@@ -513,7 +531,7 @@ def main() -> None:
 
     _err(f"\n{'━'*56}")
     _err(f"  vocaudio  v{__version__}")
-    _err(f"  Mode      : {cfg.mode.upper()}")
+    _err(f"  Mode      : {cfg.mode.upper()}{'  [REVERSE]' if cfg.reverse else ''}")
     _err(f"  Sections  : {len(sections)}")
     _err(f"  Output    : {cfg.output}")
     _err(f"{'━'*56}")
