@@ -7,7 +7,7 @@ and spaced recall practice.
 
 Workflow::
 
-    deck.json -> build audio timeline -> MP3
+    deck.json -> filter sections -> build audio timeline -> MP3
 
 Typical usage::
 
@@ -229,12 +229,53 @@ def build_pair(source: str, target: str, cfg: argparse.Namespace) -> AudioSegmen
 
 
 # ---------------------------------------------------------------------------
+# Filtering
+# ---------------------------------------------------------------------------
+
+
+def filter_sections(sections: list, cfg: argparse.Namespace) -> list:
+    """Filter deck sections according to CLI options.
+
+    Filters are applied in the following order:
+
+    1. Explicit inclusion via ``--sections``.
+    2. Explicit exclusion via ``--exclude-sections``.
+    3. Tag filtering via ``--tags`` (any-match).
+
+    Args:
+        sections: Full list of section dictionaries from the deck.
+        cfg: Resolved CLI configuration namespace.
+
+    Returns:
+        Filtered list of section dictionaries, preserving original order.
+    """
+    result = sections
+
+    if cfg.sections:
+        wanted = {s.strip().lower() for s in cfg.sections.split(",")}
+        result = [s for s in result if s.get("id", "").lower() in wanted]
+
+    if cfg.exclude_sections:
+        excluded = {s.strip().lower() for s in cfg.exclude_sections.split(",")}
+        result   = [s for s in result if s.get("id", "").lower() not in excluded]
+
+    if cfg.tags:
+        wanted_tags = {t.strip().lower() for t in cfg.tags.split(",")}
+        result = [
+            s for s in result
+            if wanted_tags & {t.lower() for t in s.get("tags", [])}
+        ]
+
+    return result
+
+
+# ---------------------------------------------------------------------------
 # Generation
 # ---------------------------------------------------------------------------
 
 
 def generate(sections: list, cfg: argparse.Namespace) -> AudioSegment:
-    """Generate the complete study audio track from deck sections.
+    """Generate the complete study audio track from filtered sections.
 
     Sections and word pairs are rendered sequentially into a single
     AudioSegment. Progress is written to stderr so it does not interfere
@@ -243,7 +284,7 @@ def generate(sections: list, cfg: argparse.Namespace) -> AudioSegment:
     This function performs audio composition only; it does not write to disk.
 
     Args:
-        sections: List of section dictionaries.
+        sections: Filtered list of section dictionaries.
         cfg: Resolved CLI configuration namespace.
 
     Returns:
@@ -337,6 +378,7 @@ modes:
 
 examples:
   %(prog)s -i deck.json
+  %(prog)s -i deck.json --tags verbs,nouns --repeat-source 3 --slow
         """,
     )
 
@@ -440,6 +482,23 @@ examples:
         help="Silence between repeated utterances (default: 600)",
     )
 
+    g = p.add_argument_group("filtering")
+    g.add_argument(
+        "--sections",
+        metavar="ID,ID,...",
+        help="Only include these section IDs (comma-separated)",
+    )
+    g.add_argument(
+        "--exclude-sections",
+        metavar="ID,ID,...",
+        help="Exclude these section IDs (comma-separated)",
+    )
+    g.add_argument(
+        "--tags",
+        metavar="TAG,TAG,...",
+        help="Only include sections that match any of the given tags",
+    )
+
     g = p.add_argument_group("presentation")
     g.add_argument(
         "--no-titles",
@@ -511,7 +570,7 @@ def main() -> None:
     """Program entry point.
 
     Orchestrates CLI parsing, language resolution,
-    deck loading, and audio generation.
+    deck loading, optional filtering, and audio generation.
     """
     parser = build_parser()
     cfg    = parser.parse_args()
@@ -528,6 +587,10 @@ def main() -> None:
     sections = deck.get("sections", [])
     if not sections:
         _die("Deck has no 'sections' key or it is empty.")
+
+    sections = filter_sections(sections, cfg)
+    if not sections:
+        _die("No sections matched the specified filters.")
 
     _err(f"\n{'━'*56}")
     _err(f"  vocaudio  v{__version__}")

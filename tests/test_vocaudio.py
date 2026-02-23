@@ -11,6 +11,7 @@ Run with:
 import argparse
 import json
 import sys
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -20,6 +21,7 @@ from vocaudio import (
     _UNSET,
     apply_mode_defaults,
     build_parser,
+    filter_sections,
     load_deck,
     resolve_languages,
 )
@@ -40,6 +42,9 @@ def make_cfg(**kwargs) -> argparse.Namespace:
         mode="learning",
         reverse=False,
         slow=False,
+        sections=None,
+        exclude_sections=None,
+        tags=None,
         no_titles=False,
         repeat_source=None,
         repeat_target=_UNSET,
@@ -52,6 +57,125 @@ def make_cfg(**kwargs) -> argparse.Namespace:
     )
     defaults.update(kwargs)
     return argparse.Namespace(**defaults)
+
+
+SAMPLE_SECTIONS = [
+    {
+        "id": "nouns",
+        "title_source": "Nouns",
+        "title_target": "Nouns",
+        "tags": ["nouns"],
+        "words": [
+            {"source": "cat", "target": "kissa"},
+            {"source": "dog", "target": "koira"},
+        ],
+    },
+    {
+        "id": "verbs",
+        "title_source": "Verbs",
+        "title_target": "Verbs",
+        "tags": ["verbs"],
+        "words": [
+            {"source": "to go", "target": "mennä"},
+        ],
+    },
+    {
+        "id": "places",
+        "title_source": "Places",
+        "title_target": "Places",
+        "tags": ["places"],
+        "words": [
+            {"source": "park", "target": "puisto"},
+        ],
+    },
+]
+
+
+# ---------------------------------------------------------------------------
+# filter_sections
+# ---------------------------------------------------------------------------
+
+class TestFilterSections:
+
+    def test_no_filters_returns_all(self):
+        cfg = make_cfg()
+        result = filter_sections(SAMPLE_SECTIONS, cfg)
+        assert result == SAMPLE_SECTIONS
+
+    def test_sections_inclusion(self):
+        cfg = make_cfg(sections="nouns")
+        result = filter_sections(SAMPLE_SECTIONS, cfg)
+        assert len(result) == 1
+        assert result[0]["id"] == "nouns"
+
+    def test_sections_inclusion_multiple(self):
+        cfg = make_cfg(sections="nouns,verbs")
+        result = filter_sections(SAMPLE_SECTIONS, cfg)
+        ids = [s["id"] for s in result]
+        assert "nouns" in ids
+        assert "verbs" in ids
+        assert "places" not in ids
+
+    def test_sections_inclusion_case_insensitive(self):
+        cfg = make_cfg(sections="NOUNS")
+        result = filter_sections(SAMPLE_SECTIONS, cfg)
+        assert len(result) == 1
+
+    def test_sections_inclusion_whitespace_stripped(self):
+        cfg = make_cfg(sections=" nouns , verbs ")
+        result = filter_sections(SAMPLE_SECTIONS, cfg)
+        assert len(result) == 2
+
+    def test_exclude_sections(self):
+        cfg = make_cfg(exclude_sections="nouns")
+        result = filter_sections(SAMPLE_SECTIONS, cfg)
+        ids = [s["id"] for s in result]
+        assert "nouns" not in ids
+        assert len(result) == 2
+
+    def test_exclude_sections_multiple(self):
+        cfg = make_cfg(exclude_sections="nouns,places")
+        result = filter_sections(SAMPLE_SECTIONS, cfg)
+        assert len(result) == 1
+        assert result[0]["id"] == "verbs"
+
+    def test_tags_single_match(self):
+        cfg = make_cfg(tags="verbs")
+        result = filter_sections(SAMPLE_SECTIONS, cfg)
+        assert len(result) == 1
+        assert result[0]["id"] == "verbs"
+
+    def test_tags_any_match(self):
+
+        cfg = make_cfg(tags="nouns,places")
+        result = filter_sections(SAMPLE_SECTIONS, cfg)
+        ids = [s["id"] for s in result]
+        assert "nouns" in ids
+        assert "places" in ids
+        assert "verbs" not in ids
+
+    def test_tags_case_insensitive(self):
+        cfg = make_cfg(tags="NOUNS")
+        result = filter_sections(SAMPLE_SECTIONS, cfg)
+        assert len(result) == 1
+
+    def test_include_then_exclude(self):
+        cfg = make_cfg(sections="nouns,verbs", exclude_sections="verbs")
+        result = filter_sections(SAMPLE_SECTIONS, cfg)
+        assert len(result) == 1
+        assert result[0]["id"] == "nouns"
+
+    def test_no_match_returns_empty(self):
+        cfg = make_cfg(sections="nonexistent")
+        result = filter_sections(SAMPLE_SECTIONS, cfg)
+        assert result == []
+
+    def test_original_order_preserved(self):
+        cfg = make_cfg(sections="places,nouns")
+        result = filter_sections(SAMPLE_SECTIONS, cfg)
+
+        assert result[0]["id"] == "nouns"
+        assert result[1]["id"] == "places"
 
 
 # ---------------------------------------------------------------------------
@@ -231,6 +355,10 @@ class TestBuildParser:
         cfg = self.parser.parse_args(["-i", "deck.json"])
         assert cfg.pause_between_repeats is _UNSET
 
+    def test_sections_parsed(self):
+        cfg = self.parser.parse_args(["-i", "deck.json", "--sections", "a,b"])
+        assert cfg.sections == "a,b"
+
     def test_lang_source_and_target(self):
         cfg = self.parser.parse_args([
             "-i", "deck.json",
@@ -332,6 +460,23 @@ class TestBuildPair:
 class TestMainIntegration:
     """End-to-end tests for main() that mock out gTTS and pydub."""
 
+    def _write_deck(self, tmp_path: Path) -> Path:
+        deck = {
+            "meta": {"lang_source": "en", "lang_target": "fi"},
+            "sections": [
+                {
+                    "id": "nouns",
+                    "title_source": "Nouns",
+                    "title_target": "Nouns",
+                    "tags": ["nouns"],
+                    "words": [{"source": "cat", "target": "kissa"}],
+                }
+            ],
+        }
+        p = tmp_path / "deck.json"
+        p.write_text(json.dumps(deck), encoding="utf-8")
+        return p
+
     def test_missing_input_exits(self):
         sys.argv = ["vocaudio"]
         with pytest.raises(SystemExit):
@@ -341,3 +486,28 @@ class TestMainIntegration:
         sys.argv = ["vocaudio", "-i", "/nonexistent/deck.json"]
         with pytest.raises(SystemExit):
             vocaudio.main()
+
+    def test_filter_no_match_exits(self, tmp_path):
+        deck_path = self._write_deck(tmp_path)
+        sys.argv  = ["vocaudio", "-i", str(deck_path), "--sections", "nonexistent"]
+        with pytest.raises(SystemExit):
+            vocaudio.main()
+
+    @patch("vocaudio.generate",   return_value=MagicMock())
+    def test_generate_called_with_filtered_sections(self, mock_gen, tmp_path):
+        mock_audio          = MagicMock()
+        mock_audio.__len__  = MagicMock(return_value=5000)
+        mock_gen.return_value = mock_audio
+
+        deck_path = self._write_deck(tmp_path)
+        out_path  = tmp_path / "out.mp3"
+
+        with patch.object(mock_audio, "export"), \
+             patch("vocaudio.Path.stat", return_value=MagicMock(st_size=1024)):
+            sys.argv = [
+                "vocaudio", "-i", str(deck_path),
+                "-o", str(out_path),
+            ]
+            vocaudio.main()
+
+        mock_gen.assert_called_once()
