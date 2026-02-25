@@ -42,6 +42,9 @@ def make_cfg(**kwargs) -> argparse.Namespace:
         mode="learning",
         reverse=False,
         slow=False,
+        shuffle=False,
+        shuffle_sections=False,
+        seed=None,
         sections=None,
         exclude_sections=None,
         tags=None,
@@ -339,6 +342,10 @@ class TestBuildParser:
         cfg = self.parser.parse_args(["-i", "deck.json", "--slow"])
         assert cfg.slow is True
 
+    def test_shuffle_flag(self):
+        cfg = self.parser.parse_args(["-i", "deck.json", "--shuffle"])
+        assert cfg.shuffle is True
+
     def test_repeat_source_parsed(self):
         cfg = self.parser.parse_args(["-i", "deck.json", "--repeat-source", "3"])
         assert cfg.repeat_source == 3
@@ -354,6 +361,10 @@ class TestBuildParser:
     def test_pause_between_repeats_default_is_unset(self):
         cfg = self.parser.parse_args(["-i", "deck.json"])
         assert cfg.pause_between_repeats is _UNSET
+
+    def test_seed_parsed(self):
+        cfg = self.parser.parse_args(["-i", "deck.json", "--seed", "42"])
+        assert cfg.seed == 42
 
     def test_sections_parsed(self):
         cfg = self.parser.parse_args(["-i", "deck.json", "--sections", "a,b"])

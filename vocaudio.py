@@ -27,6 +27,7 @@ __license__ = "MIT"
 import argparse
 import json
 import os
+import random
 import sys
 import tempfile
 from pathlib import Path
@@ -284,13 +285,16 @@ def generate(sections: list, cfg: argparse.Namespace) -> AudioSegment:
     This function performs audio composition only; it does not write to disk.
 
     Args:
-        sections: Filtered list of section dictionaries.
+        sections: Filtered, ordered list of section dictionaries.
         cfg: Resolved CLI configuration namespace.
 
     Returns:
         AudioSegment containing the final study audio.
     """
     combined = AudioSegment.empty()
+
+    if cfg.shuffle_sections:
+        random.shuffle(sections)
 
     total = sum(len(s.get("words", [])) for s in sections)
     done  = 0
@@ -305,6 +309,9 @@ def generate(sections: list, cfg: argparse.Namespace) -> AudioSegment:
 
         if not cfg.no_titles:
             combined += build_section_title(section, cfg)
+
+        if cfg.shuffle:
+            random.shuffle(words)
 
         for w in words:
             src = w.get("source", "")
@@ -378,6 +385,7 @@ modes:
 
 examples:
   %(prog)s -i deck.json
+  %(prog)s -i deck.json --mode test --reverse --shuffle
   %(prog)s -i deck.json --tags verbs,nouns --repeat-source 3 --slow
         """,
     )
@@ -499,6 +507,25 @@ examples:
         help="Only include sections that match any of the given tags",
     )
 
+    g = p.add_argument_group("order")
+    g.add_argument(
+        "--shuffle",
+        action="store_true",
+        help="Shuffle words within each section",
+    )
+    g.add_argument(
+        "--shuffle-sections",
+        action="store_true",
+        help="Shuffle section order",
+    )
+    g.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Random seed for reproducible shuffles",
+    )
+
     g = p.add_argument_group("presentation")
     g.add_argument(
         "--no-titles",
@@ -583,6 +610,9 @@ def main() -> None:
 
     resolve_languages(cfg, deck.get("meta", {}))
     apply_mode_defaults(cfg)
+
+    if cfg.seed is not None:
+        random.seed(cfg.seed)
 
     sections = deck.get("sections", [])
     if not sections:

@@ -17,5 +17,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--repeat-source`, `--repeat-target`, `--pause-source`, `--pause-target`, `--pause-section`, `--pause-between-repeats` and `--slow`.
 - `--reverse` plays the translation first.
 - `--sections`, `--exclude-sections` and `--tags`.
+- `--shuffle`, `--shuffle-sections` and `--seed`.
 
 [Unreleased]: https://github.com/DevBytAmir/vocaudio/commits/main
