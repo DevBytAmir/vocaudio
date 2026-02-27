@@ -18,5 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--reverse` plays the translation first.
 - `--sections`, `--exclude-sections` and `--tags`.
 - `--shuffle`, `--shuffle-sections` and `--seed`.
+- Language codes are checked against the ones Google Text-to-Speech supports, with suggestions for a close match.
+- `--list-languages`.
 
 [Unreleased]: https://github.com/DevBytAmir/vocaudio/commits/main

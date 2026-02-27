@@ -24,6 +24,8 @@ from vocaudio import (
     filter_sections,
     load_deck,
     resolve_languages,
+    validate_languages,
+    show_languages,
 )
 
 
@@ -55,6 +57,7 @@ def make_cfg(**kwargs) -> argparse.Namespace:
         pause_target=None,
         pause_section=None,
         pause_between_repeats=_UNSET,
+        list_languages=False,
         output="output.mp3",
         input=None,
     )
@@ -278,6 +281,38 @@ class TestResolveLanguages:
 
 
 # ---------------------------------------------------------------------------
+# validate_languages
+# ---------------------------------------------------------------------------
+
+class TestValidateLanguages:
+
+    SUPPORTED = {"fi": "Finnish", "en": "English", "de": "German", "ja": "Japanese"}
+
+    @patch("vocaudio.tts_langs", return_value=SUPPORTED)
+    def test_valid_codes_pass(self, _mock):
+        cfg = make_cfg(lang_source="fi", lang_target="en")
+        validate_languages(cfg)
+
+    @patch("vocaudio.tts_langs", return_value=SUPPORTED)
+    def test_invalid_source_exits(self, _mock):
+        cfg = make_cfg(lang_source="xx", lang_target="en")
+        with pytest.raises(SystemExit):
+            validate_languages(cfg)
+
+    @patch("vocaudio.tts_langs", return_value=SUPPORTED)
+    def test_invalid_target_exits(self, _mock):
+        cfg = make_cfg(lang_source="fi", lang_target="zz")
+        with pytest.raises(SystemExit):
+            validate_languages(cfg)
+
+    @patch("vocaudio.tts_langs", return_value=SUPPORTED)
+    def test_both_invalid_exits(self, _mock):
+        cfg = make_cfg(lang_source="xx", lang_target="zz")
+        with pytest.raises(SystemExit):
+            validate_languages(cfg)
+
+
+# ---------------------------------------------------------------------------
 # load_deck
 # ---------------------------------------------------------------------------
 
@@ -370,6 +405,11 @@ class TestBuildParser:
         cfg = self.parser.parse_args(["-i", "deck.json", "--sections", "a,b"])
         assert cfg.sections == "a,b"
 
+    def test_list_languages_no_input_required(self):
+        cfg = self.parser.parse_args(["--list-languages"])
+        assert cfg.list_languages is True
+        assert cfg.input is None
+
     def test_lang_source_and_target(self):
         cfg = self.parser.parse_args([
             "-i", "deck.json",
@@ -385,11 +425,28 @@ class TestBuildParser:
 # ---------------------------------------------------------------------------
 
 class TestOutputRouting:
+    """Ensure informational commands write to stdout, not stderr."""
+
+    SUPPORTED = {"fi": "Finnish", "en": "English"}
+
+    @patch("vocaudio.tts_langs", return_value=SUPPORTED)
+    def test_show_languages_writes_to_stdout(self, _mock, capsys):
+        show_languages()
+        out, err = capsys.readouterr()
+        assert "Finnish" in out
+        assert err == ""
+
     def test_err_writes_to_stderr(self, capsys):
         vocaudio._err("hello stderr")
         out, err = capsys.readouterr()
         assert "hello stderr" in err
         assert out == ""
+
+    def test_out_writes_to_stdout(self, capsys):
+        vocaudio._out("hello stdout")
+        out, err = capsys.readouterr()
+        assert "hello stdout" in out
+        assert err == ""
 
     def test_die_exits_nonzero(self):
         with pytest.raises(SystemExit) as exc_info:
@@ -488,6 +545,15 @@ class TestMainIntegration:
         p.write_text(json.dumps(deck), encoding="utf-8")
         return p
 
+    @patch("vocaudio.tts_langs", return_value={"fi": "Finnish", "en": "English"})
+    @patch("vocaudio.show_languages")
+    def test_list_languages_exits_zero_without_input(self, mock_show, _mock_langs):
+        with pytest.raises(SystemExit) as exc_info:
+            sys.argv = ["vocaudio", "--list-languages"]
+            vocaudio.main()
+        assert exc_info.value.code == 0
+        mock_show.assert_called_once()
+
     def test_missing_input_exits(self):
         sys.argv = ["vocaudio"]
         with pytest.raises(SystemExit):
@@ -498,14 +564,16 @@ class TestMainIntegration:
         with pytest.raises(SystemExit):
             vocaudio.main()
 
-    def test_filter_no_match_exits(self, tmp_path):
+    @patch("vocaudio.tts_langs", return_value={"fi": "Finnish", "en": "English"})
+    def test_filter_no_match_exits(self, _mock, tmp_path):
         deck_path = self._write_deck(tmp_path)
         sys.argv  = ["vocaudio", "-i", str(deck_path), "--sections", "nonexistent"]
         with pytest.raises(SystemExit):
             vocaudio.main()
 
+    @patch("vocaudio.tts_langs",  return_value={"fi": "Finnish", "en": "English"})
     @patch("vocaudio.generate",   return_value=MagicMock())
-    def test_generate_called_with_filtered_sections(self, mock_gen, tmp_path):
+    def test_generate_called_with_filtered_sections(self, mock_gen, _mock, tmp_path):
         mock_audio          = MagicMock()
         mock_audio.__len__  = MagicMock(return_value=5000)
         mock_gen.return_value = mock_audio

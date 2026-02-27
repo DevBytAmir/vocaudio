@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import NoReturn
 
 from gtts import gTTS
+from gtts.lang import tts_langs
 from pydub import AudioSegment
 
 
@@ -61,6 +62,15 @@ _UNSET = object()
 # ---------------------------------------------------------------------------
 # Output helpers
 # ---------------------------------------------------------------------------
+
+
+def _out(msg: str = "") -> None:
+    """Write a message to stdout.
+
+    Args:
+        msg: Text to print. Defaults to an empty line.
+    """
+    print(msg)
 
 
 def _err(msg: str = "") -> None:
@@ -339,6 +349,22 @@ def generate(sections: list, cfg: argparse.Namespace) -> AudioSegment:
 
 
 # ---------------------------------------------------------------------------
+# Informational display
+# ---------------------------------------------------------------------------
+
+
+def show_languages() -> None:
+    """Print all gTTS-supported language codes and their names to stdout."""
+    langs = tts_langs()
+    width = max(len(k) for k in langs)
+    _out(f"\n  {'CODE':<{width+2}}LANGUAGE")
+    _out(f"  {'────':<{width+2}}────────")
+    for code, name in sorted(langs.items(), key=lambda x: x[1]):
+        _out(f"  {code:<{width+2}}{name}")
+    _out(f"\n  {len(langs)} languages supported.\n")
+
+
+# ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
 
@@ -360,6 +386,38 @@ def apply_mode_defaults(cfg: argparse.Namespace) -> None:
     if cfg.repeat_source         is None:   cfg.repeat_source         = rep_src
     if cfg.repeat_target         is _UNSET: cfg.repeat_target         = 1
     if cfg.pause_between_repeats is _UNSET: cfg.pause_between_repeats = 600
+
+
+# ---------------------------------------------------------------------------
+# Validation
+# ---------------------------------------------------------------------------
+
+
+def validate_languages(cfg: argparse.Namespace) -> None:
+    """Validate source and target language codes against the gTTS support list.
+
+    Args:
+        cfg: Resolved CLI configuration namespace.
+
+    Raises:
+        SystemExit: If either language code is unsupported.
+    """
+    supported = tts_langs()
+    errors: list[str] = []
+
+    for attr, label in [("lang_source", "source"), ("lang_target", "target")]:
+        code = getattr(cfg, attr)
+        if code not in supported:
+            candidates = [k for k in supported if k.startswith(code[:2])]
+            hint = f"  Did you mean: {', '.join(candidates)}" if candidates else ""
+            errors.append(f"  Unsupported {label} language code: '{code}'.{hint}")
+
+    if errors:
+        _err("ERROR: Invalid language code(s):")
+        for msg in errors:
+            _err(msg)
+        _err("\nRun with --list-languages to see all supported codes.")
+        sys.exit(1)
 
 
 # ---------------------------------------------------------------------------
@@ -387,6 +445,7 @@ examples:
   %(prog)s -i deck.json
   %(prog)s -i deck.json --mode test --reverse --shuffle
   %(prog)s -i deck.json --tags verbs,nouns --repeat-source 3 --slow
+  %(prog)s --list-languages
         """,
     )
 
@@ -397,7 +456,7 @@ examples:
         "-i", "--input",
         metavar="FILE",
         default=None,
-        help="Vocabulary JSON deck file (required)",
+        help="Vocabulary JSON deck file (required unless using --list-languages)",
     )
     g.add_argument(
         "-o", "--output",
@@ -533,6 +592,13 @@ examples:
         help="Do not speak section titles",
     )
 
+    g = p.add_argument_group("utility")
+    g.add_argument(
+        "--list-languages",
+        action="store_true",
+        help="Print all gTTS-supported language codes, then exit",
+    )
+
     return p
 
 
@@ -584,7 +650,8 @@ def resolve_languages(cfg: argparse.Namespace, meta: dict) -> None:
     if not cfg.lang_source or not cfg.lang_target:
         _die(
             "Language codes must be provided via --lang-source / --lang-target, "
-            "or the deck's 'meta.lang_source' / 'meta.lang_target' fields."
+            "or the deck's 'meta.lang_source' / 'meta.lang_target' fields.\n"
+            "Run --list-languages to see all supported codes."
         )
 
 
@@ -596,11 +663,15 @@ def resolve_languages(cfg: argparse.Namespace, meta: dict) -> None:
 def main() -> None:
     """Program entry point.
 
-    Orchestrates CLI parsing, language resolution,
+    Orchestrates CLI parsing, language resolution, validation,
     deck loading, optional filtering, and audio generation.
     """
     parser = build_parser()
     cfg    = parser.parse_args()
+
+    if cfg.list_languages:
+        show_languages()
+        sys.exit(0)
 
     if cfg.input is None:
         parser.error("argument -i/--input is required")
@@ -609,6 +680,7 @@ def main() -> None:
     deck      = load_deck(deck_path)
 
     resolve_languages(cfg, deck.get("meta", {}))
+    validate_languages(cfg)
     apply_mode_defaults(cfg)
 
     if cfg.seed is not None:
@@ -622,8 +694,14 @@ def main() -> None:
     if not sections:
         _die("No sections matched the specified filters.")
 
+    langs    = tts_langs()
+    src_name = langs.get(cfg.lang_source, cfg.lang_source)
+    tgt_name = langs.get(cfg.lang_target, cfg.lang_target)
+
     _err(f"\n{'━'*56}")
     _err(f"  vocaudio  v{__version__}")
+    _err(f"  Learning  : {src_name} ({cfg.lang_source})")
+    _err(f"  Native    : {tgt_name} ({cfg.lang_target})")
     _err(f"  Mode      : {cfg.mode.upper()}{'  [REVERSE]' if cfg.reverse else ''}")
     _err(f"  Sections  : {len(sections)}")
     _err(f"  Output    : {cfg.output}")
