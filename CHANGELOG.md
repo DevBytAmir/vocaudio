@@ -20,5 +20,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--shuffle`, `--shuffle-sections` and `--seed`.
 - Language codes are checked against the ones Google Text-to-Speech supports, with suggestions for a close match.
 - `--list-languages`.
+- `--preview` prints the session without generating audio, and `--list-sections` prints each section's ID, tags and word count.
 
 [Unreleased]: https://github.com/DevBytAmir/vocaudio/commits/main

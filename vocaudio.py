@@ -353,6 +353,71 @@ def generate(sections: list, cfg: argparse.Namespace) -> AudioSegment:
 # ---------------------------------------------------------------------------
 
 
+def show_preview(sections: list, cfg: argparse.Namespace) -> None:
+    """Print a human-readable preview of the study session.
+
+    Outputs the active configuration, section list, and all vocabulary
+    pairs without generating audio. Output is written to stdout.
+
+    Args:
+        sections: Filtered deck sections to preview.
+        cfg: Resolved CLI configuration namespace.
+    """
+    langs    = tts_langs()
+    src_name = langs.get(cfg.lang_source, cfg.lang_source)
+    tgt_name = langs.get(cfg.lang_target, cfg.lang_target)
+    total    = sum(len(s.get("words", [])) for s in sections)
+
+    _out(f"\n{'━'*56}")
+    _out("  PREVIEW")
+    _out(f"  Source language : {src_name} ({cfg.lang_source})")
+    _out(f"  Target language : {tgt_name} ({cfg.lang_target})")
+    _out(f"  Mode            : {cfg.mode.upper()}{'  [REVERSE]' if cfg.reverse else ''}")
+    _out(f"  Shuffle words   : {cfg.shuffle}")
+    _out(f"  Shuffle sections: {cfg.shuffle_sections}")
+    _out(f"  Repeat source   : {cfg.repeat_source}x")
+    _out(f"  Repeat target   : {cfg.repeat_target}x")
+    _out(f"  Slow TTS        : {cfg.slow}")
+    _out(f"{'━'*56}\n")
+
+    for section in sections:
+        sid       = section.get("id", "?")
+        title_src = section.get("title_source", "")
+        title_tgt = section.get("title_target", "")
+        tags      = ", ".join(section.get("tags", [])) or "-"
+        words     = section.get("words", [])
+        label     = f"{title_src} ({title_tgt})" if title_tgt else title_src
+
+        _out(f"  [{sid}]  {label}")
+        _out(f"      tags: {tags}  |  {len(words)} word(s)")
+        for w in words:
+            _out(f"      {w.get('source', ''):30s}->  {w.get('target', '')}")
+        _out()
+
+    _out(f"  Total sections : {len(sections)}")
+    _out(f"  Total words    : {total}\n")
+
+
+def show_sections(deck_path: Path, sections: list) -> None:
+    """Print all sections in the deck with their IDs, titles, tags, and counts.
+
+    Output is written to stdout.
+
+    Args:
+        deck_path: Path to the deck file, used in the header.
+        sections: Full list of section dictionaries from the deck.
+    """
+    _out(f"\n  Sections in '{deck_path.name}':\n")
+    for s in sections:
+        sid   = s.get("id", "(no id)")
+        tsrc  = s.get("title_source", "")
+        ttgt  = s.get("title_target", "")
+        tags  = ", ".join(s.get("tags", [])) or "-"
+        count = len(s.get("words", []))
+        _out(f"  {sid:<35s} {tsrc} / {ttgt}")
+        _out(f"  {'':35s} tags: {tags}  |  words: {count}\n")
+
+
 def show_languages() -> None:
     """Print all gTTS-supported language codes and their names to stdout."""
     langs = tts_langs()
@@ -445,6 +510,8 @@ examples:
   %(prog)s -i deck.json
   %(prog)s -i deck.json --mode test --reverse --shuffle
   %(prog)s -i deck.json --tags verbs,nouns --repeat-source 3 --slow
+  %(prog)s -i deck.json --sections kitchen,bedroom --preview
+  %(prog)s -i deck.json --list-sections
   %(prog)s --list-languages
         """,
     )
@@ -594,6 +661,16 @@ examples:
 
     g = p.add_argument_group("utility")
     g.add_argument(
+        "--preview",
+        action="store_true",
+        help="Display what would be generated without creating audio",
+    )
+    g.add_argument(
+        "--list-sections",
+        action="store_true",
+        help="Print all section IDs, tags, and word counts, then exit",
+    )
+    g.add_argument(
         "--list-languages",
         action="store_true",
         help="Print all gTTS-supported language codes, then exit",
@@ -690,9 +767,17 @@ def main() -> None:
     if not sections:
         _die("Deck has no 'sections' key or it is empty.")
 
+    if cfg.list_sections:
+        show_sections(deck_path, sections)
+        sys.exit(0)
+
     sections = filter_sections(sections, cfg)
     if not sections:
         _die("No sections matched the specified filters.")
+
+    if cfg.preview:
+        show_preview(sections, cfg)
+        sys.exit(0)
 
     langs    = tts_langs()
     src_name = langs.get(cfg.lang_source, cfg.lang_source)

@@ -26,6 +26,8 @@ from vocaudio import (
     resolve_languages,
     validate_languages,
     show_languages,
+    show_preview,
+    show_sections,
 )
 
 
@@ -57,6 +59,8 @@ def make_cfg(**kwargs) -> argparse.Namespace:
         pause_target=None,
         pause_section=None,
         pause_between_repeats=_UNSET,
+        preview=False,
+        list_sections=False,
         list_languages=False,
         output="output.mp3",
         input=None,
@@ -436,6 +440,21 @@ class TestOutputRouting:
         assert "Finnish" in out
         assert err == ""
 
+    @patch("vocaudio.tts_langs", return_value=SUPPORTED)
+    def test_show_preview_writes_to_stdout(self, _mock, capsys):
+        cfg = make_cfg()
+        apply_mode_defaults(cfg)
+        show_preview(SAMPLE_SECTIONS[:1], cfg)
+        out, err = capsys.readouterr()
+        assert "PREVIEW" in out
+        assert err == ""
+
+    def test_show_sections_writes_to_stdout(self, capsys):
+        show_sections(Path("deck.json"), SAMPLE_SECTIONS)
+        out, err = capsys.readouterr()
+        assert "nouns" in out
+        assert err == ""
+
     def test_err_writes_to_stderr(self, capsys):
         vocaudio._err("hello stderr")
         out, err = capsys.readouterr()
@@ -546,10 +565,30 @@ class TestMainIntegration:
         return p
 
     @patch("vocaudio.tts_langs", return_value={"fi": "Finnish", "en": "English"})
+    @patch("vocaudio.show_sections")
+    def test_list_sections_exits_zero(self, mock_show, _mock_langs, tmp_path):
+        deck_path = self._write_deck(tmp_path)
+        with pytest.raises(SystemExit) as exc_info:
+            sys.argv = ["vocaudio", "-i", str(deck_path), "--list-sections"]
+            vocaudio.main()
+        assert exc_info.value.code == 0
+        mock_show.assert_called_once()
+
+    @patch("vocaudio.tts_langs", return_value={"fi": "Finnish", "en": "English"})
     @patch("vocaudio.show_languages")
     def test_list_languages_exits_zero_without_input(self, mock_show, _mock_langs):
         with pytest.raises(SystemExit) as exc_info:
             sys.argv = ["vocaudio", "--list-languages"]
+            vocaudio.main()
+        assert exc_info.value.code == 0
+        mock_show.assert_called_once()
+
+    @patch("vocaudio.tts_langs", return_value={"fi": "Finnish", "en": "English"})
+    @patch("vocaudio.show_preview")
+    def test_preview_exits_zero(self, mock_show, _mock_langs, tmp_path):
+        deck_path = self._write_deck(tmp_path)
+        with pytest.raises(SystemExit) as exc_info:
+            sys.argv = ["vocaudio", "-i", str(deck_path), "--preview"]
             vocaudio.main()
         assert exc_info.value.code == 0
         mock_show.assert_called_once()
