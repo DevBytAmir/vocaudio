@@ -1,0 +1,13 @@
+{
+  "_comment": "vocaudio config file - values here act as defaults, CLI flags always override",
+  "lang_source": "fi",
+  "lang_target": "en",
+  "mode": "learning",
+  "repeat_source": 2,
+  "repeat_target": 1,
+  "slow": false,
+  "reverse": false,
+  "shuffle": false,
+  "shuffle_sections": false,
+  "pause_between_repeats": 600
+}

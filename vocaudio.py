@@ -13,6 +13,7 @@ Typical usage::
 
     vocaudio -i deck.json
     vocaudio -i deck.json --mode test --reverse
+    vocaudio --config config.json -i deck.json
 
 Terminology:
 
@@ -48,7 +49,7 @@ from pydub import AudioSegment
 # Each value is a tuple of:
 #   (pause_source_ms, pause_target_ms, pause_section_ms, repeat_source)
 #
-# These defaults can be overridden individually by CLI flags.
+# These defaults can be overridden individually by CLI flags or a config file.
 MODE_PRESETS: dict[str, tuple[int, int, int, int]] = {
     "learning": (1500, 1000, 3000, 2),
     "test":     (4000,  500, 3000, 1),
@@ -56,6 +57,8 @@ MODE_PRESETS: dict[str, tuple[int, int, int, int]] = {
 }
 
 # Sentinel used to distinguish argparse defaults from explicit user values.
+# Numeric flags that need a non-None fallback use this so apply_config can
+# tell whether the user actually passed a value on the command line.
 _UNSET = object()
 
 
@@ -434,11 +437,56 @@ def show_languages() -> None:
 # ---------------------------------------------------------------------------
 
 
+def load_config(path: str) -> dict:
+    """Load a JSON configuration file.
+
+    Args:
+        path: Path to the configuration file.
+
+    Returns:
+        Dictionary of configuration key-value pairs.
+
+    Raises:
+        OSError: If the file cannot be read.
+        json.JSONDecodeError: If the file is not valid JSON.
+    """
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def apply_config(cfg: argparse.Namespace, config: dict) -> None:
+    """Apply config-file values as defaults for unset CLI arguments.
+
+    A CLI flag is considered unset when its value equals the argparse
+    default (``None`` for optional values, ``False`` for store_true flags,
+    ``_UNSET`` for numeric flags that need a non-None sentinel).
+    Config values are never applied over explicit user-supplied arguments.
+
+    Note:
+        Boolean flags such as ``--reverse`` and ``--shuffle`` can only be
+        enabled by config, not disabled, because argparse stores no
+        distinction between an absent flag and an explicit ``False``.
+
+    Args:
+        cfg: Parsed CLI namespace (mutated in place).
+        config: Configuration dictionary loaded from a JSON file.
+    """
+    for key, value in config.items():
+        if key.startswith("_"):
+            continue
+        attr = key.replace("-", "_")
+        if not hasattr(cfg, attr):
+            continue
+        current = getattr(cfg, attr)
+        if current is None or current is False or current is _UNSET:
+            setattr(cfg, attr, value)
+
+
 def apply_mode_defaults(cfg: argparse.Namespace) -> None:
     """Fill timing and repetition defaults from the selected study-mode preset.
 
     Only attributes that are still unset (``None`` or ``_UNSET``) are
-    updated; explicit CLI overrides are preserved.
+    updated; explicit CLI overrides and config-file values are preserved.
 
     Args:
         cfg: Parsed CLI namespace (mutated in place).
@@ -513,6 +561,7 @@ examples:
   %(prog)s -i deck.json --sections kitchen,bedroom --preview
   %(prog)s -i deck.json --list-sections
   %(prog)s --list-languages
+  %(prog)s --config myconfig.json -i deck.json --mode speed
         """,
     )
 
@@ -530,6 +579,11 @@ examples:
         metavar="FILE",
         default="output.mp3",
         help="Output MP3 filename (default: output.mp3)",
+    )
+    g.add_argument(
+        "--config",
+        metavar="FILE",
+        help="JSON config file supplying persistent defaults",
     )
 
     g = p.add_argument_group("languages")
@@ -709,7 +763,7 @@ def load_deck(path: Path) -> dict:
 def resolve_languages(cfg: argparse.Namespace, meta: dict) -> None:
     """Populate missing language codes from the deck's meta block.
 
-    Priority order: CLI flag -> deck meta.
+    Priority order: CLI flag -> config file -> deck meta.
 
     Args:
         cfg: Parsed CLI namespace (mutated in place).
@@ -727,7 +781,7 @@ def resolve_languages(cfg: argparse.Namespace, meta: dict) -> None:
     if not cfg.lang_source or not cfg.lang_target:
         _die(
             "Language codes must be provided via --lang-source / --lang-target, "
-            "or the deck's 'meta.lang_source' / 'meta.lang_target' fields.\n"
+            "a config file, or the deck's 'meta.lang_source' / 'meta.lang_target' fields.\n"
             "Run --list-languages to see all supported codes."
         )
 
@@ -740,7 +794,7 @@ def resolve_languages(cfg: argparse.Namespace, meta: dict) -> None:
 def main() -> None:
     """Program entry point.
 
-    Orchestrates CLI parsing, language resolution, validation,
+    Orchestrates CLI parsing, configuration resolution, validation,
     deck loading, optional filtering, and audio generation.
     """
     parser = build_parser()
@@ -755,6 +809,12 @@ def main() -> None:
 
     deck_path = Path(cfg.input)
     deck      = load_deck(deck_path)
+
+    if cfg.config:
+        config_path = Path(cfg.config)
+        if not config_path.exists():
+            _die(f"Config file not found: {config_path}")
+        apply_config(cfg, load_config(cfg.config))
 
     resolve_languages(cfg, deck.get("meta", {}))
     validate_languages(cfg)

@@ -19,9 +19,11 @@ import pytest
 import vocaudio
 from vocaudio import (
     _UNSET,
+    apply_config,
     apply_mode_defaults,
     build_parser,
     filter_sections,
+    load_config,
     load_deck,
     resolve_languages,
     validate_languages,
@@ -62,6 +64,7 @@ def make_cfg(**kwargs) -> argparse.Namespace:
         preview=False,
         list_sections=False,
         list_languages=False,
+        config=None,
         output="output.mp3",
         input=None,
     )
@@ -242,6 +245,69 @@ class TestApplyModeDefaults:
 
 
 # ---------------------------------------------------------------------------
+# apply_config
+# ---------------------------------------------------------------------------
+
+class TestApplyConfig:
+
+    def test_fills_none_values(self):
+        cfg    = make_cfg(lang_source=None)
+        config = {"lang_source": "fi"}
+        apply_config(cfg, config)
+        assert cfg.lang_source == "fi"
+
+    def test_does_not_overwrite_explicit_value(self):
+        cfg    = make_cfg(lang_source="fi")
+        config = {"lang_source": "de"}
+        apply_config(cfg, config)
+        assert cfg.lang_source == "fi"
+
+    def test_fills_false_bool(self):
+        cfg    = make_cfg(reverse=False)
+        config = {"reverse": True}
+        apply_config(cfg, config)
+        assert cfg.reverse is True
+
+    def test_does_not_overwrite_true_bool(self):
+        cfg    = make_cfg(slow=True)
+        config = {"slow": False}
+        apply_config(cfg, config)
+        assert cfg.slow is True
+
+    def test_fills_unset_sentinel(self):
+        cfg    = make_cfg(repeat_target=_UNSET)
+        config = {"repeat_target": 3}
+        apply_config(cfg, config)
+        assert cfg.repeat_target == 3
+
+    def test_skips_comment_keys(self):
+        cfg    = make_cfg(lang_source=None)
+        config = {"_comment": "this should be ignored", "lang_source": "fi"}
+        apply_config(cfg, config)
+        assert cfg.lang_source == "fi"
+        assert not hasattr(cfg, "_comment")
+
+    def test_ignores_unknown_keys(self):
+        cfg    = make_cfg()
+        config = {"totally_unknown_key": "value"}
+        apply_config(cfg, config)
+
+    def test_hyphen_to_underscore_key_conversion(self):
+        cfg    = make_cfg(lang_source=None)
+        config = {"lang-source": "ja"}
+        apply_config(cfg, config)
+        assert cfg.lang_source == "ja"
+
+    def test_explicit_repeat_target_1_not_overwritten(self):
+        """Regression: config must not clobber --repeat-target 1."""
+        cfg             = make_cfg()
+        cfg.repeat_target = 1
+        config          = {"repeat_target": 5}
+        apply_config(cfg, config)
+        assert cfg.repeat_target == 1
+
+
+# ---------------------------------------------------------------------------
 # resolve_languages
 # ---------------------------------------------------------------------------
 
@@ -345,6 +411,30 @@ class TestLoadDeck:
         p.write_text(json.dumps(deck, ensure_ascii=False), encoding="utf-8")
         result = load_deck(p)
         assert result["sections"][0]["title_source"] == "Äänet"
+
+
+# ---------------------------------------------------------------------------
+# load_config
+# ---------------------------------------------------------------------------
+
+class TestLoadConfig:
+
+    def test_loads_valid_config(self, tmp_path):
+        config = {"lang_source": "fi", "mode": "test"}
+        p      = tmp_path / "config.json"
+        p.write_text(json.dumps(config), encoding="utf-8")
+        result = load_config(str(p))
+        assert result == config
+
+    def test_missing_file_raises_oserror(self, tmp_path):
+        with pytest.raises(OSError):
+            load_config(str(tmp_path / "missing.json"))
+
+    def test_invalid_json_raises(self, tmp_path):
+        p = tmp_path / "bad.json"
+        p.write_text("{broken", encoding="utf-8")
+        with pytest.raises(json.JSONDecodeError):
+            load_config(str(p))
 
 
 # ---------------------------------------------------------------------------
