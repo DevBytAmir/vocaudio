@@ -22,5 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--list-languages`.
 - `--preview` prints the session without generating audio, and `--list-sections` prints each section's ID, tags and word count.
 - `--config` reads default settings from a JSON file, and `config.example.json` shows one.
+- README with installation, usage, the options, the deck format and the config file.
 
 [Unreleased]: https://github.com/DevBytAmir/vocaudio/commits/main

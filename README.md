@@ -1,0 +1,254 @@
+# vocaudio
+
+![GitHub release](https://img.shields.io/github/v/release/DevBytAmir/vocaudio?style=for-the-badge&color=FF8C00)
+![Python](https://img.shields.io/badge/python-3.10+-455A64?style=for-the-badge&logo=python&logoColor=white)
+![Platform](https://img.shields.io/badge/platform-cross--platform-455A64?style=for-the-badge)
+![License](https://img.shields.io/badge/license-MIT-388E3C?style=for-the-badge)
+
+A command-line tool that converts a JSON vocabulary deck into an MP3 audio study file. Supports any language pair available via Google Text-to-Speech.
+
+```
+source word  ->  [pause]  ->  translation  ->  [pause]  ->  next word ...
+```
+
+## Features
+
+- Any language pair - Finnish→English, Japanese→Spanish, Arabic→French, etc.
+- Three study-mode presets: `learning`, `test`, `speed`
+- Reverse mode for active recall - hear the translation first, produce the source word
+- Filter by section ID or tag to drill specific word groups
+- Shuffle words and/or sections for varied sessions
+- Reproducible shuffles via `--seed`
+- Slow TTS for phonetically difficult languages
+- JSON config file for persistent personal defaults
+- Dry-run `--preview` before committing to audio generation
+
+
+## Requirements
+
+- Python 3.10+
+- ffmpeg
+
+**Install ffmpeg:**
+
+```bash
+# macOS
+brew install ffmpeg
+
+# Ubuntu / Debian
+sudo apt install ffmpeg
+
+# Fedora
+sudo dnf install ffmpeg
+
+# Windows - download from https://ffmpeg.org and add to PATH
+```
+
+**Install Python dependencies:**
+
+```bash
+pip install -r requirements.txt
+```
+
+## Quick Start
+
+```bash
+# Learning mode - source ×2, then translation ×1
+python vocaudio.py -i example_deck.json -o study.mp3
+
+# Self-test - hear each word once, long pause, then translation
+python vocaudio.py -i example_deck.json --mode test
+
+# Active recall - hear translation first, recall the source word
+python vocaudio.py -i example_deck.json --mode test --reverse --shuffle
+
+# Drill words tagged "verbs", spoken slowly
+python vocaudio.py -i example_deck.json --tags verbs --slow
+
+# Drill specific sections
+python vocaudio.py -i example_deck.json --sections nouns,verbs
+
+# Preview the session plan without generating audio
+python vocaudio.py -i example_deck.json --preview
+
+# List all sections in a deck
+python vocaudio.py -i example_deck.json --list-sections
+
+# List all supported language codes
+python vocaudio.py --list-languages
+```
+
+## Options
+
+### Input / Output
+
+| Flag | Default | Description |
+|---|---|---|
+| `-i / --input` | required | Vocabulary JSON deck file |
+| `-o / --output` | `output.mp3` | Output MP3 filename |
+| `--config` | - | JSON config file for persistent defaults |
+
+### Languages
+
+| Flag | Default | Description |
+|---|---|---|
+| `--lang-source` | from deck | Language code for the language being learned (e.g. `fi`, `ja`, `de`) |
+| `--lang-target` | from deck | Language code for your native language (e.g. `en`, `fr`, `es`) |
+
+Priority order: CLI flag -> config file -> deck `meta` block.
+
+### Study Mode
+
+| Flag | Default | Description |
+|---|---|---|
+| `--mode` | `learning` | `learning`, `test`, or `speed` |
+| `--reverse` | off | Hear translation first - harder self-test direction |
+
+**Mode presets:**
+
+| Mode | Pause after source | Pause after translation | Repeat source |
+|---|---|---|---|
+| `learning` | 1500 ms | 1000 ms | 2× |
+| `test` | 4000 ms | 500 ms | 1× |
+| `speed` | 600 ms | 400 ms | 2× |
+
+### Repetition
+
+| Flag | Default | Description |
+|---|---|---|
+| `--repeat-source N` | mode preset | Times to repeat the source word |
+| `--repeat-target N` | `1` | Times to repeat the translation |
+| `--slow` | off | Slow TTS for the source language |
+
+### Pauses (milliseconds - each overrides the mode preset)
+
+| Flag | Description |
+|---|---|
+| `--pause-source MS` | Silence after the source word |
+| `--pause-target MS` | Silence after the translation |
+| `--pause-section MS` | Silence between sections |
+| `--pause-between-repeats MS` | Silence between repeated utterances (default: 600) |
+
+### Filtering
+
+| Flag | Description |
+|---|---|
+| `--sections ID,ID,...` | Only include these section IDs |
+| `--exclude-sections ID,ID,...` | Exclude these section IDs |
+| `--tags TAG,TAG,...` | Only include sections matching any of these tags |
+
+### Order
+
+| Flag | Description |
+|---|---|
+| `--shuffle` | Shuffle words within each section |
+| `--shuffle-sections` | Shuffle section order |
+| `--seed N` | Random seed for reproducible shuffles |
+
+### Utility
+
+| Flag | Description |
+|---|---|
+| `--no-titles` | Do not speak section titles |
+| `--preview` | Print the session plan without generating audio |
+| `--list-sections` | Print all section IDs, tags, and word counts, then exit |
+| `--list-languages` | Print all supported gTTS language codes, then exit |
+| `--version` | Print version and exit |
+
+## Deck Format
+
+```json
+{
+  "meta": {
+    "title":       "My Vocabulary Deck",
+    "lang_source": "fi",
+    "lang_target": "en"
+  },
+  "sections": [
+    {
+      "id":           "nouns",
+      "title_source": "Substantiivit",
+      "title_target": "Nouns",
+      "tags":         ["nouns"],
+      "words": [
+        { "source": "koira", "target": "dog" },
+        { "source": "kissa", "target": "cat" }
+      ]
+    }
+  ]
+}
+```
+
+### Field Reference
+
+| Field | Required | Description |
+|---|---|---|
+| `meta.lang_source` | recommended | gTTS language code for the language being learned |
+| `meta.lang_target` | recommended | gTTS language code for your native language |
+| `sections[].id` | ✅ | Unique slug used with `--sections` and `--exclude-sections` |
+| `sections[].title_source` | recommended | Section title in the source language (spoken in audio) |
+| `sections[].title_target` | recommended | Section title in your native language |
+| `sections[].tags` | optional | Array of strings used with `--tags` |
+| `sections[].words` | ✅ | Array of word pairs |
+| `words[].source` | ✅ | Word or phrase in the language being learned |
+| `words[].target` | ✅ | Translation in your native language |
+
+Unknown fields are silently ignored, so you can annotate entries freely without breaking anything.
+
+## Config File
+
+Copy `config.example.json` to `config.json` and edit your defaults. CLI flags always override config values.
+
+```json
+{
+  "lang_source": "fi",
+  "lang_target": "en",
+  "mode": "learning",
+  "slow": false
+}
+```
+
+```bash
+python vocaudio.py --config config.json -i deck.json
+```
+
+## Study Progression
+
+| Session | Suggested flags |
+|---|---|
+| First listen | `--mode learning --slow` |
+| Reinforce | `--mode learning` |
+| Self-test | `--mode test` |
+| Active recall | `--mode test --reverse --shuffle` |
+| Drill weak sections | `--tags hard --repeat-source 3 --slow` |
+| Speed run | `--mode speed --shuffle --shuffle-sections` |
+
+## Supported Languages
+
+Run `python vocaudio.py --list-languages` to see all supported codes. Common ones:
+
+| Code | Language | Code | Language |
+|---|---|---|---|
+| `fi` | Finnish | `en` | English |
+| `de` | German | `fr` | French |
+| `ja` | Japanese | `es` | Spanish |
+| `zh-CN` | Chinese (Simplified) | `ar` | Arabic |
+| `ru` | Russian | `pt` | Portuguese |
+| `ko` | Korean | `it` | Italian |
+| `sv` | Swedish | `nl` | Dutch |
+
+---
+
+## Running Tests
+
+```bash
+pip install pytest
+python -m pytest tests/ -v
+```
+
+---
+
+## License
+
+This project is licensed under the **MIT License**.
+See the [LICENSE](LICENSE) file for details.
