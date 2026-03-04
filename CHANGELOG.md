@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-03-04
+
 ### Added
 
 - MIT license.
@@ -24,4 +26,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--config` reads default settings from a JSON file, and `config.example.json` shows one.
 - README with installation, usage, the options, the deck format and the config file.
 
-[Unreleased]: https://github.com/DevBytAmir/vocaudio/commits/main
+[Unreleased]: https://github.com/DevBytAmir/vocaudio/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/DevBytAmir/vocaudio/releases/tag/v1.0.0
