@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- vocaudio failed on import on Python 3.13 and newer, which removed the `audioop` module that pydub uses. `audioop-lts` is now installed there.
+
 ## [1.0.0] - 2026-03-04
 
 ### Added

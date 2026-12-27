@@ -30,12 +30,15 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Education",
     "Topic :: Multimedia :: Sound/Audio :: Speech",
 ]
 dependencies = [
     "gTTS>=2.5.4",
     "pydub>=0.25.1",
+    'audioop-lts>=0.3.1; python_version >= "3.13"',
 ]
 
 [project.scripts]
