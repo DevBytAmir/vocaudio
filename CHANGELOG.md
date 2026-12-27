@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `mode`, `output` and `input` in a config file were ignored.
 - Config values were not checked, so `"reverse": "false"` turned reverse on and a list for `sections` crashed. Unknown keys and wrong types are now errors, and an unreadable config no longer shows a traceback.
 - `config.example.json` set `repeat_source`, which overrode every mode's repeat count.
+- Malformed decks crashed with a traceback or were partly skipped. Decks are now checked when loaded, and an error names the field, such as `sections[1].words[0].target`. Section IDs must be unique.
+- `--list-sections` asked for language codes it does not need.
+- Empty items in `--sections`, `--exclude-sections` and `--tags`, as in `nouns,`, matched sections without an ID or with an empty tag.
 
 ## [1.0.0] - 2026-03-04
 

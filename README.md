@@ -183,17 +183,19 @@ Priority order: CLI flag -> config file -> deck `meta` block.
 
 | Field | Required | Description |
 |---|---|---|
-| `meta.lang_source` | recommended | gTTS language code for the language being learned |
-| `meta.lang_target` | recommended | gTTS language code for your native language |
-| `sections[].id` | ✅ | Unique slug used with `--sections` and `--exclude-sections` |
-| `sections[].title_source` | recommended | Section title in the source language (spoken in audio) |
-| `sections[].title_target` | recommended | Section title in your native language |
+| `meta` | optional | Object containing deck metadata |
+| `meta.lang_source` | recommended | String with the gTTS code for the language being learned |
+| `meta.lang_target` | recommended | String with the gTTS code for your native language |
+| `sections` | ✅ | Non-empty array of section objects |
+| `sections[].id` | ✅ | Non-empty string, unique regardless of case |
+| `sections[].title_source` | recommended | String with the section title in the source language |
+| `sections[].title_target` | recommended | String with the section title in your native language |
 | `sections[].tags` | optional | Array of strings used with `--tags` |
-| `sections[].words` | ✅ | Array of word pairs |
-| `words[].source` | ✅ | Word or phrase in the language being learned |
-| `words[].target` | ✅ | Translation in your native language |
+| `sections[].words` | ✅ | Non-empty array of word objects |
+| `sections[].words[].source` | ✅ | Non-empty string in the language being learned |
+| `sections[].words[].target` | ✅ | Non-empty string in your native language |
 
-Unknown fields are silently ignored, so you can annotate entries freely without breaking anything.
+The deck must be a JSON object. Unknown fields are silently ignored, so you can annotate entries freely without breaking anything.
 
 ## Config File
 

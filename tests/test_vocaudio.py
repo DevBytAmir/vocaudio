@@ -390,7 +390,7 @@ class TestValidateLanguages:
 class TestLoadDeck:
 
     def test_loads_valid_json(self, tmp_path):
-        deck = {"meta": {}, "sections": []}
+        deck = {"meta": {}, "sections": SAMPLE_SECTIONS}
         p    = tmp_path / "deck.json"
         p.write_text(json.dumps(deck), encoding="utf-8")
         result = load_deck(p)
@@ -407,7 +407,10 @@ class TestLoadDeck:
             load_deck(p)
 
     def test_unicode_content_loaded(self, tmp_path):
-        deck = {"sections": [{"id": "ä", "title_source": "Äänet"}]}
+        deck = {"sections": [{
+            "id": "ä", "title_source": "Äänet",
+            "words": [{"source": "ääni", "target": "sound"}],
+        }]}
         p    = tmp_path / "deck.json"
         p.write_text(json.dumps(deck, ensure_ascii=False), encoding="utf-8")
         result = load_deck(p)

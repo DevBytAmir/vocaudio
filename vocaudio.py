@@ -260,15 +260,17 @@ def filter_sections(sections: list, cfg: argparse.Namespace) -> list:
     result = sections
 
     if cfg.sections:
-        wanted = {s.strip().lower() for s in cfg.sections.split(",")}
+        wanted = {s.strip().lower() for s in cfg.sections.split(",") if s.strip()}
         result = [s for s in result if s.get("id", "").lower() in wanted]
 
     if cfg.exclude_sections:
-        excluded = {s.strip().lower() for s in cfg.exclude_sections.split(",")}
+        excluded = {
+            s.strip().lower() for s in cfg.exclude_sections.split(",") if s.strip()
+        }
         result   = [s for s in result if s.get("id", "").lower() not in excluded]
 
     if cfg.tags:
-        wanted_tags = {t.strip().lower() for t in cfg.tags.split(",")}
+        wanted_tags = {t.strip().lower() for t in cfg.tags.split(",") if t.strip()}
         result = [
             s for s in result
             if wanted_tags & {t.lower() for t in s.get("tags", [])}
@@ -321,14 +323,7 @@ def generate(sections: list, cfg: argparse.Namespace) -> AudioSegment:
             random.shuffle(words)
 
         for w in words:
-            src = w.get("source", "")
-            tgt = w.get("target", "")
-
-            if not src or not tgt:
-                _err(f"\n         Skipping incomplete entry: {w}")
-                continue
-
-            combined += build_pair(src, tgt, cfg)
+            combined += build_pair(w["source"], w["target"], cfg)
             done += 1
             pct = int(done / total * 100)
             bar = ("█" * (pct // 5)).ljust(20)
@@ -757,25 +752,69 @@ examples:
 
 
 def load_deck(path: Path) -> dict:
-    """Load and parse a vocabulary deck from a JSON file.
+    """Load and validate a vocabulary deck from a JSON file.
 
     Args:
         path: Path to the deck JSON file.
 
     Returns:
-        Parsed deck dictionary.
+        Validated deck dictionary.
 
     Raises:
-        SystemExit: If the file is missing or contains invalid JSON.
+        SystemExit: If the file cannot be read or the deck is invalid.
     """
-    if not path.exists():
-        _die(f"File not found: {path}")
+    try:
+        with open(path, encoding="utf-8") as f:
+            deck = json.load(f)
+    except (OSError, ValueError) as exc:
+        _die(f"Could not read deck '{path}': {exc}")
 
-    with open(path, encoding="utf-8") as f:
-        try:
-            return json.load(f)
-        except json.JSONDecodeError as exc:
-            _die(f"Invalid JSON in '{path}': {exc}")
+    if not isinstance(deck, dict):
+        _die("deck must be an object")
+    meta = deck.get("meta", {})
+    if not isinstance(meta, dict):
+        _die("meta must be an object")
+    for key in ("lang_source", "lang_target"):
+        if key in meta and not isinstance(meta[key], str):
+            _die(f"meta.{key} must be a string")
+
+    sections = deck.get("sections")
+    if not isinstance(sections, list) or not sections:
+        _die("sections must be a non-empty list")
+    ids: set[str] = set()
+    for i, section in enumerate(sections):
+        prefix = f"sections[{i}]"
+        if not isinstance(section, dict):
+            _die(f"{prefix} must be an object")
+        sid = section.get("id")
+        if not isinstance(sid, str) or not sid.strip():
+            _die(f"{prefix}.id must be a non-empty string")
+        if sid.lower() in ids:
+            _die(f"{prefix}.id must be unique (duplicate '{sid}')")
+        ids.add(sid.lower())
+        for key in ("title_source", "title_target"):
+            if key in section and not isinstance(section[key], str):
+                _die(f"{prefix}.{key} must be a string")
+        tags = section.get("tags", [])
+        if not isinstance(tags, list):
+            _die(f"{prefix}.tags must be a list of strings")
+        for j, tag in enumerate(tags):
+            if not isinstance(tag, str):
+                _die(f"{prefix}.tags[{j}] must be a string")
+
+        words = section.get("words")
+        if not isinstance(words, list) or not words:
+            _die(f"{prefix}.words must be a non-empty list")
+        for j, word in enumerate(words):
+            word_path = f"{prefix}.words[{j}]"
+            if not isinstance(word, dict):
+                _die(f"{word_path} must be an object")
+            for key in ("source", "target"):
+                value = word.get(key)
+                if not isinstance(value, str) or not value.strip():
+                    _die(f"{word_path}.{key} must be a non-empty string")
+
+    return deck
 
 
 def resolve_languages(cfg: argparse.Namespace, meta: dict) -> None:
@@ -831,20 +870,17 @@ def main() -> None:
     deck_path = Path(cfg.input)
     deck      = load_deck(deck_path)
 
+    sections = deck["sections"]
+    if cfg.list_sections:
+        show_sections(deck_path, sections)
+        sys.exit(0)
+
     resolve_languages(cfg, deck.get("meta", {}))
     validate_languages(cfg)
     apply_mode_defaults(cfg)
 
     if cfg.seed is not None:
         random.seed(cfg.seed)
-
-    sections = deck.get("sections", [])
-    if not sections:
-        _die("Deck has no 'sections' key or it is empty.")
-
-    if cfg.list_sections:
-        show_sections(deck_path, sections)
-        sys.exit(0)
 
     sections = filter_sections(sections, cfg)
     if not sections:
