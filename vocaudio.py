@@ -56,12 +56,6 @@ MODE_PRESETS: dict[str, tuple[int, int, int, int]] = {
     "speed":    ( 600,  400, 1500, 2),
 }
 
-# Sentinel used to distinguish argparse defaults from explicit user values.
-# Numeric flags that need a non-None fallback use this so apply_config can
-# tell whether the user actually passed a value on the command line.
-_UNSET = object()
-
-
 # ---------------------------------------------------------------------------
 # Output helpers
 # ---------------------------------------------------------------------------
@@ -320,7 +314,7 @@ def generate(sections: list, cfg: argparse.Namespace) -> AudioSegment:
 
         _err(f"\n  ▶  {label}  ({len(words)} words)")
 
-        if not cfg.no_titles:
+        if cfg.titles:
             combined += build_section_title(section, cfg)
 
         if cfg.shuffle:
@@ -447,58 +441,90 @@ def load_config(path: str) -> dict:
         Dictionary of configuration key-value pairs.
 
     Raises:
-        OSError: If the file cannot be read.
-        json.JSONDecodeError: If the file is not valid JSON.
+        SystemExit: If the file cannot be read or is not a JSON object.
     """
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
+    try:
+        with open(path, encoding="utf-8") as f:
+            config = json.load(f)
+    except (OSError, ValueError) as exc:
+        _die(f"Could not read config '{path}': {exc}")
+    if not isinstance(config, dict):
+        _die(f"Config '{path}' must be a JSON object")
+    return config
 
 
 def apply_config(cfg: argparse.Namespace, config: dict) -> None:
-    """Apply config-file values as defaults for unset CLI arguments.
+    """Validate config values and fill options absent from the command line.
 
-    A CLI flag is considered unset when its value equals the argparse
-    default (``None`` for optional values, ``False`` for store_true flags,
-    ``_UNSET`` for numeric flags that need a non-None sentinel).
-    Config values are never applied over explicit user-supplied arguments.
-
-    Note:
-        Boolean flags such as ``--reverse`` and ``--shuffle`` can only be
-        enabled by config, not disabled, because argparse stores no
-        distinction between an absent flag and an explicit ``False``.
+    Keys may use underscores or hyphens, and keys that start with ``_`` are
+    comments. Every other key and value is checked, including values that an
+    explicit CLI option overrides.
 
     Args:
         cfg: Parsed CLI namespace (mutated in place).
         config: Configuration dictionary loaded from a JSON file.
+
+    Raises:
+        SystemExit: If a key is unknown or a value is invalid.
     """
     for key, value in config.items():
         if key.startswith("_"):
             continue
         attr = key.replace("-", "_")
-        if not hasattr(cfg, attr):
-            continue
-        current = getattr(cfg, attr)
-        if current is None or current is False or current is _UNSET:
+        expected: type
+        if attr in {
+            "input", "output", "lang_source", "lang_target", "mode",
+            "sections", "exclude_sections", "tags",
+        }:
+            expected = str
+        elif attr in {
+            "reverse", "slow", "shuffle", "shuffle_sections", "titles",
+            "preview", "list_sections", "list_languages",
+        }:
+            expected = bool
+        elif attr in {
+            "repeat_source", "repeat_target", "pause_source", "pause_target",
+            "pause_section", "pause_between_repeats", "seed",
+        }:
+            expected = int
+        else:
+            _die(f"Unknown config key '{key}'")
+
+        if type(value) is not expected:
+            _die(f"Config key '{key}' must be of type {expected.__name__}")
+        if attr == "mode" and value not in MODE_PRESETS:
+            _die(f"Config key '{key}' must be one of: {', '.join(MODE_PRESETS)}")
+        if getattr(cfg, attr) is None:
             setattr(cfg, attr, value)
 
 
 def apply_mode_defaults(cfg: argparse.Namespace) -> None:
-    """Fill timing and repetition defaults from the selected study-mode preset.
-
-    Only attributes that are still unset (``None`` or ``_UNSET``) are
-    updated; explicit CLI overrides and config-file values are preserved.
+    """Fill unset options from the selected preset and built-in defaults.
 
     Args:
         cfg: Parsed CLI namespace (mutated in place).
     """
+    if cfg.mode is None:
+        cfg.mode = "learning"
     pause_src, pause_tgt, pause_sec, rep_src = MODE_PRESETS[cfg.mode]
 
-    if cfg.pause_source          is None:   cfg.pause_source          = pause_src
-    if cfg.pause_target          is None:   cfg.pause_target          = pause_tgt
-    if cfg.pause_section         is None:   cfg.pause_section         = pause_sec
-    if cfg.repeat_source         is None:   cfg.repeat_source         = rep_src
-    if cfg.repeat_target         is _UNSET: cfg.repeat_target         = 1
-    if cfg.pause_between_repeats is _UNSET: cfg.pause_between_repeats = 600
+    defaults = {
+        "pause_source":          pause_src,
+        "pause_target":          pause_tgt,
+        "pause_section":         pause_sec,
+        "repeat_source":         rep_src,
+        "repeat_target":         1,
+        "pause_between_repeats": 600,
+        "output":                "output.mp3",
+        "titles":                True,
+        "reverse":               False,
+        "slow":                  False,
+        "shuffle":               False,
+        "shuffle_sections":      False,
+    }
+    for attr, value in defaults.items():
+        if getattr(cfg, attr) is None:
+            setattr(cfg, attr, value)
 
 
 # ---------------------------------------------------------------------------
@@ -548,6 +574,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="vocaudio",
         description="Generate a language vocabulary audio MP3 from a JSON deck.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        argument_default=None,
         epilog="""
 modes:
   learning  source x2 -> target x1  standard listen-and-learn
@@ -571,13 +598,11 @@ examples:
     g.add_argument(
         "-i", "--input",
         metavar="FILE",
-        default=None,
-        help="Vocabulary JSON deck file (required unless using --list-languages)",
+        help="Vocabulary JSON deck file (can be set in the config)",
     )
     g.add_argument(
         "-o", "--output",
         metavar="FILE",
-        default="output.mp3",
         help="Output MP3 filename (default: output.mp3)",
     )
     g.add_argument(
@@ -589,7 +614,6 @@ examples:
     g = p.add_argument_group("languages")
     g.add_argument(
         "--lang-source",
-        default=None,
         metavar="CODE",
         help=(
             "gTTS language code for the language being learned "
@@ -598,7 +622,6 @@ examples:
     )
     g.add_argument(
         "--lang-target",
-        default=None,
         metavar="CODE",
         help=(
             "gTTS language code for the native reference language "
@@ -610,12 +633,11 @@ examples:
     g.add_argument(
         "--mode",
         choices=["learning", "test", "speed"],
-        default="learning",
         help="Timing preset (default: learning)",
     )
     g.add_argument(
         "--reverse",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
         help="Hear native language first - harder self-test direction",
     )
 
@@ -623,20 +645,18 @@ examples:
     g.add_argument(
         "--repeat-source",
         type=int,
-        default=None,
         metavar="N",
         help="Times to say the source word per entry (overrides mode preset)",
     )
     g.add_argument(
         "--repeat-target",
         type=int,
-        default=_UNSET,
         metavar="N",
         help="Times to say the target word per entry (default: 1)",
     )
     g.add_argument(
         "--slow",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
         help="Request slower TTS pronunciation for the source language",
     )
 
@@ -644,28 +664,24 @@ examples:
     g.add_argument(
         "--pause-source",
         type=int,
-        default=None,
         metavar="MS",
         help="Silence after the source word",
     )
     g.add_argument(
         "--pause-target",
         type=int,
-        default=None,
         metavar="MS",
         help="Silence after the target word",
     )
     g.add_argument(
         "--pause-section",
         type=int,
-        default=None,
         metavar="MS",
         help="Silence between sections",
     )
     g.add_argument(
         "--pause-between-repeats",
         type=int,
-        default=_UNSET,
         metavar="MS",
         help="Silence between repeated utterances (default: 600)",
     )
@@ -690,43 +706,45 @@ examples:
     g = p.add_argument_group("order")
     g.add_argument(
         "--shuffle",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
         help="Shuffle words within each section",
     )
     g.add_argument(
         "--shuffle-sections",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
         help="Shuffle section order",
     )
     g.add_argument(
         "--seed",
         type=int,
-        default=None,
         metavar="N",
         help="Random seed for reproducible shuffles",
     )
 
     g = p.add_argument_group("presentation")
     g.add_argument(
-        "--no-titles",
-        action="store_true",
-        help="Do not speak section titles",
+        "--titles",
+        action=argparse.BooleanOptionalAction,
+        help="Speak section titles (default: on)",
     )
 
     g = p.add_argument_group("utility")
     g.add_argument(
         "--preview",
         action="store_true",
+        default=None,
         help="Display what would be generated without creating audio",
     )
     g.add_argument(
         "--list-sections",
         action="store_true",
+        default=None,
         help="Print all section IDs, tags, and word counts, then exit",
     )
     g.add_argument(
         "--list-languages",
         action="store_true",
+        default=None,
         help="Print all gTTS-supported language codes, then exit",
     )
 
@@ -800,6 +818,9 @@ def main() -> None:
     parser = build_parser()
     cfg    = parser.parse_args()
 
+    if cfg.config is not None:
+        apply_config(cfg, load_config(cfg.config))
+
     if cfg.list_languages:
         show_languages()
         sys.exit(0)
@@ -809,12 +830,6 @@ def main() -> None:
 
     deck_path = Path(cfg.input)
     deck      = load_deck(deck_path)
-
-    if cfg.config:
-        config_path = Path(cfg.config)
-        if not config_path.exists():
-            _die(f"Config file not found: {config_path}")
-        apply_config(cfg, load_config(cfg.config))
 
     resolve_languages(cfg, deck.get("meta", {}))
     validate_languages(cfg)

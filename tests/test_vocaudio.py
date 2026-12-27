@@ -18,7 +18,6 @@ import pytest
 
 import vocaudio
 from vocaudio import (
-    _UNSET,
     apply_config,
     apply_mode_defaults,
     build_parser,
@@ -26,12 +25,11 @@ from vocaudio import (
     load_config,
     load_deck,
     resolve_languages,
-    validate_languages,
     show_languages,
     show_preview,
     show_sections,
+    validate_languages,
 )
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -54,13 +52,13 @@ def make_cfg(**kwargs) -> argparse.Namespace:
         sections=None,
         exclude_sections=None,
         tags=None,
-        no_titles=False,
+        titles=True,
         repeat_source=None,
-        repeat_target=_UNSET,
+        repeat_target=None,
         pause_source=None,
         pause_target=None,
         pause_section=None,
-        pause_between_repeats=_UNSET,
+        pause_between_repeats=None,
         preview=False,
         list_sections=False,
         list_languages=False,
@@ -198,8 +196,10 @@ class TestFilterSections:
 class TestApplyModeDefaults:
 
     def test_learning_defaults(self):
-        cfg = make_cfg(mode="learning")
+        cfg = make_cfg(mode=None, output=None)
         apply_mode_defaults(cfg)
+        assert cfg.mode                == "learning"
+        assert cfg.output              == "output.mp3"
         assert cfg.pause_source          == 1500
         assert cfg.pause_target          == 1000
         assert cfg.pause_section         == 3000
@@ -256,14 +256,21 @@ class TestApplyConfig:
         apply_config(cfg, config)
         assert cfg.lang_source == "fi"
 
+    def test_skips_comment_keys(self):
+        cfg    = make_cfg(lang_source=None)
+        config = {"_comment": "this should be ignored", "lang_source": "fi"}
+        apply_config(cfg, config)
+        assert cfg.lang_source == "fi"
+        assert not hasattr(cfg, "_comment")
+
     def test_does_not_overwrite_explicit_value(self):
         cfg    = make_cfg(lang_source="fi")
         config = {"lang_source": "de"}
         apply_config(cfg, config)
         assert cfg.lang_source == "fi"
 
-    def test_fills_false_bool(self):
-        cfg    = make_cfg(reverse=False)
+    def test_fills_missing_bool(self):
+        cfg    = make_cfg(reverse=None)
         config = {"reverse": True}
         apply_config(cfg, config)
         assert cfg.reverse is True
@@ -274,23 +281,17 @@ class TestApplyConfig:
         apply_config(cfg, config)
         assert cfg.slow is True
 
-    def test_fills_unset_sentinel(self):
-        cfg    = make_cfg(repeat_target=_UNSET)
+    def test_fills_missing_integer(self):
+        cfg    = make_cfg(repeat_target=None)
         config = {"repeat_target": 3}
         apply_config(cfg, config)
         assert cfg.repeat_target == 3
 
-    def test_skips_comment_keys(self):
-        cfg    = make_cfg(lang_source=None)
-        config = {"_comment": "this should be ignored", "lang_source": "fi"}
-        apply_config(cfg, config)
-        assert cfg.lang_source == "fi"
-        assert not hasattr(cfg, "_comment")
-
-    def test_ignores_unknown_keys(self):
+    def test_rejects_unknown_keys(self):
         cfg    = make_cfg()
         config = {"totally_unknown_key": "value"}
-        apply_config(cfg, config)
+        with pytest.raises(SystemExit):
+            apply_config(cfg, config)
 
     def test_hyphen_to_underscore_key_conversion(self):
         cfg    = make_cfg(lang_source=None)
@@ -426,14 +427,14 @@ class TestLoadConfig:
         result = load_config(str(p))
         assert result == config
 
-    def test_missing_file_raises_oserror(self, tmp_path):
-        with pytest.raises(OSError):
+    def test_missing_file_exits(self, tmp_path):
+        with pytest.raises(SystemExit):
             load_config(str(tmp_path / "missing.json"))
 
-    def test_invalid_json_raises(self, tmp_path):
+    def test_invalid_json_exits(self, tmp_path):
         p = tmp_path / "bad.json"
         p.write_text("{broken", encoding="utf-8")
-        with pytest.raises(json.JSONDecodeError):
+        with pytest.raises(SystemExit):
             load_config(str(p))
 
 
@@ -446,13 +447,13 @@ class TestBuildParser:
     def setup_method(self):
         self.parser = build_parser()
 
-    def test_default_mode_is_learning(self):
+    def test_default_mode(self):
         cfg = self.parser.parse_args(["-i", "deck.json"])
-        assert cfg.mode == "learning"
+        assert cfg.mode is None
 
     def test_default_output(self):
         cfg = self.parser.parse_args(["-i", "deck.json"])
-        assert cfg.output == "output.mp3"
+        assert cfg.output is None
 
     def test_mode_choices(self):
         for mode in ("learning", "test", "speed"):
@@ -481,7 +482,7 @@ class TestBuildParser:
 
     def test_repeat_target_default_is_unset(self):
         cfg = self.parser.parse_args(["-i", "deck.json"])
-        assert cfg.repeat_target is _UNSET
+        assert cfg.repeat_target is None
 
     def test_repeat_target_explicit(self):
         cfg = self.parser.parse_args(["-i", "deck.json", "--repeat-target", "2"])
@@ -489,7 +490,7 @@ class TestBuildParser:
 
     def test_pause_between_repeats_default_is_unset(self):
         cfg = self.parser.parse_args(["-i", "deck.json"])
-        assert cfg.pause_between_repeats is _UNSET
+        assert cfg.pause_between_repeats is None
 
     def test_seed_parsed(self):
         cfg = self.parser.parse_args(["-i", "deck.json", "--seed", "42"])

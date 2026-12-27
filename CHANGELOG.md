@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `--no-reverse`, `--no-slow`, `--no-shuffle`, `--no-shuffle-sections` and `--titles`, to turn off a setting from the config file.
+
 ### Fixed
 
 - vocaudio failed on import on Python 3.13 and newer, which removed the `audioop` module that pydub uses. `audioop-lts` is now installed there.
+- `mode`, `output` and `input` in a config file were ignored.
+- Config values were not checked, so `"reverse": "false"` turned reverse on and a list for `sections` crashed. Unknown keys and wrong types are now errors, and an unreadable config no longer shows a traceback.
+- `config.example.json` set `repeat_source`, which overrode every mode's repeat count.
 
 ## [1.0.0] - 2026-03-04
 

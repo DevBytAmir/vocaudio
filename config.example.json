@@ -3,7 +3,6 @@
   "lang_source": "fi",
   "lang_target": "en",
   "mode": "learning",
-  "repeat_source": 2,
   "repeat_target": 1,
   "slow": false,
   "reverse": false,

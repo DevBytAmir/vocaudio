@@ -84,7 +84,7 @@ python vocaudio.py --list-languages
 
 | Flag | Default | Description |
 |---|---|---|
-| `-i / --input` | required | Vocabulary JSON deck file |
+| `-i / --input` | required | Vocabulary JSON deck file (CLI or config) |
 | `-o / --output` | `output.mp3` | Output MP3 filename |
 | `--config` | - | JSON config file for persistent defaults |
 
@@ -102,7 +102,7 @@ Priority order: CLI flag -> config file -> deck `meta` block.
 | Flag | Default | Description |
 |---|---|---|
 | `--mode` | `learning` | `learning`, `test`, or `speed` |
-| `--reverse` | off | Hear translation first - harder self-test direction |
+| `--reverse` / `--no-reverse` | off | Hear translation first - harder self-test direction |
 
 **Mode presets:**
 
@@ -118,7 +118,7 @@ Priority order: CLI flag -> config file -> deck `meta` block.
 |---|---|---|
 | `--repeat-source N` | mode preset | Times to repeat the source word |
 | `--repeat-target N` | `1` | Times to repeat the translation |
-| `--slow` | off | Slow TTS for the source language |
+| `--slow` / `--no-slow` | off | Slow TTS for the source language |
 
 ### Pauses (milliseconds - each overrides the mode preset)
 
@@ -141,15 +141,15 @@ Priority order: CLI flag -> config file -> deck `meta` block.
 
 | Flag | Description |
 |---|---|
-| `--shuffle` | Shuffle words within each section |
-| `--shuffle-sections` | Shuffle section order |
+| `--shuffle` / `--no-shuffle` | Shuffle words within each section |
+| `--shuffle-sections` / `--no-shuffle-sections` | Shuffle section order |
 | `--seed N` | Random seed for reproducible shuffles |
 
 ### Utility
 
 | Flag | Description |
 |---|---|
-| `--no-titles` | Do not speak section titles |
+| `--titles` / `--no-titles` | Speak section titles (on by default) |
 | `--preview` | Print the session plan without generating audio |
 | `--list-sections` | Print all section IDs, tags, and word counts, then exit |
 | `--list-languages` | Print all supported gTTS language codes, then exit |
@@ -197,10 +197,18 @@ Unknown fields are silently ignored, so you can annotate entries freely without 
 
 ## Config File
 
-Copy `config.example.json` to `config.json` and edit your defaults. CLI flags always override config values.
+Copy `config.example.json` to `config.json` and edit your defaults. Settings are resolved in this order:
+
+1. CLI flags, including negative flags such as `--no-shuffle`.
+2. Config file values, including `input` and `output`.
+3. The deck `meta` block for language codes.
+4. The selected mode preset for its pauses and source repeat count.
+5. Built-in defaults listed above.
 
 ```json
 {
+  "input": "deck.json",
+  "output": "study.mp3",
   "lang_source": "fi",
   "lang_target": "en",
   "mode": "learning",
@@ -209,8 +217,14 @@ Copy `config.example.json` to `config.json` and edit your defaults. CLI flags al
 ```
 
 ```bash
-python vocaudio.py --config config.json -i deck.json
+python vocaudio.py --config config.json
 ```
+
+The config must be a JSON object with option names as keys, without the
+leading `--`. Use `"titles": false` to turn off
+titles. Use JSON booleans for flags, strings for paths, languages, modes and
+comma-separated filters, and integers for numeric options. Unknown keys,
+invalid values, and unreadable files produce an error.
 
 ## Study Progression
 
