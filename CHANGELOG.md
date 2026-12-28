@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The section pause was added after the last section, so every file ended in silence.
 - With `--reverse`, the long pause in test mode came after the answer instead of after the prompt. `--pause-source` and `--pause-target` are now the pauses after the prompt and after the answer.
 - `--preview` ignored the shuffle order, the seed, `--no-titles`, `--reverse` and the pause settings. It now shows the same session that is generated, with every pause and repeat count.
+- A missing ffmpeg or output folder was only found after all the speech was generated. Both are now checked first.
+- A failed speech request showed a traceback. The error now names the text and the section.
+- A failed export could leave a broken MP3 in place of the old one. The MP3 is written to a temporary file and moved into place when it is complete.
 
 ## [1.0.0] - 2026-03-04
 

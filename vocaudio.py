@@ -38,6 +38,7 @@ from typing import NoReturn
 from gtts import gTTS
 from gtts.lang import tts_langs
 from pydub import AudioSegment
+from pydub.utils import which
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -128,6 +129,34 @@ def tts_segment(text: str, lang: str, slow: bool = False) -> AudioSegment:
         os.unlink(tmp_path)
 
 
+class SpeechRequestError(Exception):
+    """Carry the text and cause of a failed speech request."""
+
+    def __init__(self, text: str, cause: Exception) -> None:
+        self.text = text
+        super().__init__(str(cause))
+
+
+def _speak(text: str, lang: str, slow: bool = False) -> AudioSegment:
+    """Render speech and attach its text to any synthesis error.
+
+    Args:
+        text: Text to synthesize.
+        lang: gTTS language code.
+        slow: Whether to use slow pronunciation.
+
+    Returns:
+        AudioSegment containing the synthesized speech.
+
+    Raises:
+        SpeechRequestError: If speech cannot be rendered.
+    """
+    try:
+        return tts_segment(text, lang, slow=slow)
+    except Exception as exc:
+        raise SpeechRequestError(text, exc) from exc
+
+
 def silence(ms: int) -> AudioSegment:
     """Create a silent AudioSegment of the given duration.
 
@@ -165,11 +194,11 @@ def build_section_title(section: dict, cfg: argparse.Namespace) -> AudioSegment:
     title_tgt = section.get("title_target", "")
 
     if title_src:
-        audio += tts_segment(title_src, cfg.lang_source, slow=cfg.slow)
+        audio += _speak(title_src, cfg.lang_source, slow=cfg.slow)
     if title_src and title_tgt:
         audio += silence(TITLE_TRANSLATION_GAP_MS)
     if title_tgt:
-        audio += tts_segment(title_tgt, cfg.lang_target)
+        audio += _speak(title_tgt, cfg.lang_target)
 
     if title_src or title_tgt:
         audio += silence(TITLE_GAP_MS)
@@ -199,7 +228,7 @@ def _repeated(
     for i in range(n):
         if i > 0:
             seg += silence(gap_ms)
-        seg += tts_segment(text, lang, slow=slow)
+        seg += _speak(text, lang, slow=slow)
     return seg
 
 
@@ -343,23 +372,61 @@ def generate(sections: list, cfg: argparse.Namespace) -> AudioSegment:
 
         _err(f"\n  ▶  {label}  ({len(words)} words)")
 
-        if cfg.titles:
-            combined += build_section_title(section, cfg)
+        try:
+            if cfg.titles:
+                combined += build_section_title(section, cfg)
 
-        for w in words:
-            combined += build_pair(w["source"], w["target"], cfg)
-            done += 1
-            pct = int(done / total * 100)
-            bar = ("█" * (pct // 5)).ljust(20)
-            print(
-                f"\r      [{bar}] {pct:3d}%  ({done}/{total})",
-                end="",
-                flush=True,
-                file=sys.stderr,
-            )
+            for w in words:
+                combined += build_pair(w["source"], w["target"], cfg)
+                done += 1
+                pct = int(done / total * 100)
+                bar = ("█" * (pct // 5)).ljust(20)
+                print(
+                    f"\r      [{bar}] {pct:3d}%  ({done}/{total})",
+                    end="",
+                    flush=True,
+                    file=sys.stderr,
+                )
+        except SpeechRequestError as exc:
+            sid = section["id"]
+            _die(f"speech request failed for '{exc.text}' in section '{sid}': {exc}")
 
     _err()
     return combined
+
+
+def export_audio(audio: AudioSegment, path: Path) -> None:
+    """Export an MP3 and replace the destination after a successful write.
+
+    Args:
+        audio: Complete audio track.
+        path: Destination MP3 path.
+
+    Raises:
+        SystemExit: If the export or replacement fails.
+    """
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=path.parent, suffix=".mp3", mode="w+b", delete=False,
+        ) as temp_file:
+            temp_path = Path(temp_file.name)
+            audio.export(temp_file, format="mp3")
+        # The temporary file is private; give the MP3 the mode a new file
+        # would get, or keep the mode of the file it replaces.
+        if path.exists():
+            mode = path.stat().st_mode & 0o777
+        else:
+            umask = os.umask(0)
+            os.umask(umask)
+            mode = 0o666 & ~umask
+        os.chmod(temp_path, mode)
+        os.replace(temp_path, path)
+    except Exception as exc:
+        _die(f"could not export '{path}': {exc}")
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------------------
@@ -956,6 +1023,13 @@ def main() -> None:
         show_preview(sections, cfg)
         sys.exit(0)
 
+    out_path = Path(cfg.output)
+    if not out_path.parent.is_dir():
+        _die(f"output folder does not exist: {out_path.parent}")
+    for program in ("ffmpeg", "ffprobe"):
+        if which(program) is None:
+            _die(f"{program} not found on PATH")
+
     langs    = tts_langs()
     src_name = langs.get(cfg.lang_source, cfg.lang_source)
     tgt_name = langs.get(cfg.lang_target, cfg.lang_target)
@@ -971,8 +1045,7 @@ def main() -> None:
 
     audio = generate(sections, cfg)
 
-    out_path = Path(cfg.output)
-    audio.export(out_path, format="mp3")
+    export_audio(audio, out_path)
 
     duration_s       = len(audio) / 1000
     minutes, seconds = divmod(int(duration_s), 60)

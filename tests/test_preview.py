@@ -50,7 +50,10 @@ def test_preview_order_and_settings_match_playback(tmp_path, monkeypatch, capsys
         vocaudio.main()
     out = capsys.readouterr().out
     monkeypatch.setattr("sys.argv", args)
-    with patch("vocaudio.generate", side_effect=SystemExit(0)) as generate:
+    with (
+        patch("vocaudio.which", return_value="/mock/bin"),
+        patch("vocaudio.generate", side_effect=SystemExit(0)) as generate,
+    ):
         with pytest.raises(SystemExit, match="^0$"):
             vocaudio.main()
     session, cfg = generate.call_args.args

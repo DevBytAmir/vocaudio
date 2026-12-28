@@ -715,7 +715,7 @@ class TestMainIntegration:
         out_path  = tmp_path / "out.mp3"
 
         with patch.object(mock_audio, "export"), \
-             patch("vocaudio.Path.stat", return_value=MagicMock(st_size=1024)):
+             patch("vocaudio.which", return_value="/mock/bin"):
             sys.argv = [
                 "vocaudio", "-i", str(deck_path),
                 "-o", str(out_path),
