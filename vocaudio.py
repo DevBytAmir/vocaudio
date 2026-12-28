@@ -31,13 +31,13 @@ import os
 import random
 import sys
 import tempfile
+from functools import partial
 from pathlib import Path
 from typing import NoReturn
 
 from gtts import gTTS
 from gtts.lang import tts_langs
 from pydub import AudioSegment
-
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -448,6 +448,29 @@ def load_config(path: str) -> dict:
     return config
 
 
+def _bounded_int(value: str | int, *, minimum: int) -> int:
+    """Parse an integer option and enforce its inclusive lower bound.
+
+    Args:
+        value: CLI token or an already type-checked config value.
+        minimum: Smallest permitted integer.
+
+    Returns:
+        Parsed integer.
+
+    Raises:
+        argparse.ArgumentTypeError: If the value is invalid or too small.
+    """
+    message = f"must be an integer at least {minimum}"
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(message) from exc
+    if number < minimum:
+        raise argparse.ArgumentTypeError(message)
+    return number
+
+
 def apply_config(cfg: argparse.Namespace, config: dict) -> None:
     """Validate config values and fill options absent from the command line.
 
@@ -489,6 +512,12 @@ def apply_config(cfg: argparse.Namespace, config: dict) -> None:
             _die(f"Config key '{key}' must be of type {expected.__name__}")
         if attr == "mode" and value not in MODE_PRESETS:
             _die(f"Config key '{key}' must be one of: {', '.join(MODE_PRESETS)}")
+        if attr.startswith(("repeat_", "pause_")):
+            minimum = 1 if attr.startswith("repeat_") else 0
+            try:
+                _bounded_int(value, minimum=minimum)
+            except argparse.ArgumentTypeError as exc:
+                _die(f"Config key '{key}' {exc}")
         if getattr(cfg, attr) is None:
             setattr(cfg, attr, value)
 
@@ -639,13 +668,13 @@ examples:
     g = p.add_argument_group("repetition")
     g.add_argument(
         "--repeat-source",
-        type=int,
+        type=partial(_bounded_int, minimum=1),
         metavar="N",
         help="Times to say the source word per entry (overrides mode preset)",
     )
     g.add_argument(
         "--repeat-target",
-        type=int,
+        type=partial(_bounded_int, minimum=1),
         metavar="N",
         help="Times to say the target word per entry (default: 1)",
     )
@@ -658,25 +687,25 @@ examples:
     g = p.add_argument_group("pauses (milliseconds - each overrides mode preset)")
     g.add_argument(
         "--pause-source",
-        type=int,
+        type=partial(_bounded_int, minimum=0),
         metavar="MS",
         help="Silence after the source word",
     )
     g.add_argument(
         "--pause-target",
-        type=int,
+        type=partial(_bounded_int, minimum=0),
         metavar="MS",
         help="Silence after the target word",
     )
     g.add_argument(
         "--pause-section",
-        type=int,
+        type=partial(_bounded_int, minimum=0),
         metavar="MS",
         help="Silence between sections",
     )
     g.add_argument(
         "--pause-between-repeats",
-        type=int,
+        type=partial(_bounded_int, minimum=0),
         metavar="MS",
         help="Silence between repeated utterances (default: 600)",
     )

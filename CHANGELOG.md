@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Malformed decks crashed with a traceback or were partly skipped. Decks are now checked when loaded, and an error names the field, such as `sections[1].words[0].target`. Section IDs must be unique.
 - `--list-sections` asked for language codes it does not need.
 - Empty items in `--sections`, `--exclude-sections` and `--tags`, as in `nouns,`, matched sections without an ID or with an empty tag.
+- Negative repeat counts and pauses were accepted, so `--repeat-source -1` silently dropped every source word.
 
 ## [1.0.0] - 2026-03-04
 
