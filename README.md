@@ -106,7 +106,7 @@ Priority order: CLI flag -> config file -> deck `meta` block.
 
 **Mode presets:**
 
-| Mode | Pause after source | Pause after translation | Repeat source |
+| Mode | Pause after prompt | Pause after answer | Repeat source |
 |---|---|---|---|
 | `learning` | 1500 ms | 1000 ms | 2× |
 | `test` | 4000 ms | 500 ms | 1× |
@@ -124,10 +124,14 @@ Priority order: CLI flag -> config file -> deck `meta` block.
 
 | Flag | Description |
 |---|---|
-| `--pause-source MS` | Silence after the source word |
-| `--pause-target MS` | Silence after the translation |
+| `--pause-source MS` | Silence after the prompt word |
+| `--pause-target MS` | Silence after the answer word |
 | `--pause-section MS` | Silence between sections |
 | `--pause-between-repeats MS` | Silence between repeated utterances (default: 600) |
+
+In reverse mode the translation is the prompt and the source word is
+the answer. A fixed 1000 ms gap follows a spoken section title. The section
+pause is used only between sections.
 
 ### Filtering
 

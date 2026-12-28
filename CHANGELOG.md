@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `--no-reverse`, `--no-slow`, `--no-shuffle`, `--no-shuffle-sections` and `--titles`, to turn off a setting from the config file.
 
+### Changed
+
+- A spoken section title is followed by a 1 second gap instead of the section pause.
+
 ### Fixed
 
 - vocaudio failed on import on Python 3.13 and newer, which removed the `audioop` module that pydub uses. `audioop-lts` is now installed there.
@@ -21,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--list-sections` asked for language codes it does not need.
 - Empty items in `--sections`, `--exclude-sections` and `--tags`, as in `nouns,`, matched sections without an ID or with an empty tag.
 - Negative repeat counts and pauses were accepted, so `--repeat-source -1` silently dropped every source word.
+- The section pause was added after the last section, so every file ended in silence.
+- With `--reverse`, the long pause in test mode came after the answer instead of after the prompt. `--pause-source` and `--pause-target` are now the pauses after the prompt and after the answer.
 
 ## [1.0.0] - 2026-03-04
 

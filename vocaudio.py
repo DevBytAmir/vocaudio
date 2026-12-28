@@ -47,7 +47,7 @@ from pydub import AudioSegment
 # Timing and repetition presets for each named study mode.
 #
 # Each value is a tuple of:
-#   (pause_source_ms, pause_target_ms, pause_section_ms, repeat_source)
+#   (pause_after_prompt_ms, pause_after_answer_ms, pause_section_ms, repeat_source)
 #
 # These defaults can be overridden individually by CLI flags or a config file.
 MODE_PRESETS: dict[str, tuple[int, int, int, int]] = {
@@ -55,6 +55,8 @@ MODE_PRESETS: dict[str, tuple[int, int, int, int]] = {
     "test":     (4000,  500, 3000, 1),
     "speed":    ( 600,  400, 1500, 2),
 }
+
+TITLE_GAP_MS = 1000
 
 # ---------------------------------------------------------------------------
 # Output helpers
@@ -146,8 +148,8 @@ def build_section_title(section: dict, cfg: argparse.Namespace) -> AudioSegment:
     """Generate spoken audio for a section title.
 
     The source-language title is spoken first. If a target-language title
-    is also present, a short gap and the translated title follow. A section
-    pause is appended at the end.
+    is also present, a short gap and the translated title follow. A fixed
+    gap follows the last spoken title.
 
     Args:
         section: Section dictionary containing ``title_source`` and
@@ -168,7 +170,8 @@ def build_section_title(section: dict, cfg: argparse.Namespace) -> AudioSegment:
     if title_tgt:
         audio += tts_segment(title_tgt, cfg.lang_target)
 
-    audio += silence(cfg.pause_section)
+    if title_src or title_tgt:
+        audio += silence(TITLE_GAP_MS)
     return audio
 
 
@@ -212,6 +215,9 @@ def build_pair(source: str, target: str, cfg: argparse.Namespace) -> AudioSegmen
 
         target x M -> pause -> source x N -> pause
 
+    The prompt is followed by ``cfg.pause_source`` and the answer by
+    ``cfg.pause_target``, in either direction.
+
     Args:
         source: Word or phrase in the language being learned.
         target: Translation in the learner's native language.
@@ -224,9 +230,9 @@ def build_pair(source: str, target: str, cfg: argparse.Namespace) -> AudioSegmen
 
     if cfg.reverse:
         audio  = _repeated(target, cfg.lang_target, False,    cfg.repeat_target, gap)
-        audio += silence(cfg.pause_target)
-        audio += _repeated(source, cfg.lang_source, cfg.slow, cfg.repeat_source, gap)
         audio += silence(cfg.pause_source)
+        audio += _repeated(source, cfg.lang_source, cfg.slow, cfg.repeat_source, gap)
+        audio += silence(cfg.pause_target)
     else:
         audio  = _repeated(source, cfg.lang_source, cfg.slow, cfg.repeat_source, gap)
         audio += silence(cfg.pause_source)
@@ -308,7 +314,10 @@ def generate(sections: list, cfg: argparse.Namespace) -> AudioSegment:
     total = sum(len(s.get("words", [])) for s in sections)
     done  = 0
 
-    for section in sections:
+    for index, section in enumerate(sections):
+        if index > 0:
+            combined += silence(cfg.pause_section)
+
         title_src = section.get("title_source", section.get("id", ""))
         title_tgt = section.get("title_target", "")
         label     = f"{title_src} / {title_tgt}" if title_tgt else title_src
@@ -333,8 +342,6 @@ def generate(sections: list, cfg: argparse.Namespace) -> AudioSegment:
                 flush=True,
                 file=sys.stderr,
             )
-
-        combined += silence(cfg.pause_section)
 
     _err()
     return combined
@@ -689,13 +696,13 @@ examples:
         "--pause-source",
         type=partial(_bounded_int, minimum=0),
         metavar="MS",
-        help="Silence after the source word",
+        help="Silence after the prompt word",
     )
     g.add_argument(
         "--pause-target",
         type=partial(_bounded_int, minimum=0),
         metavar="MS",
-        help="Silence after the target word",
+        help="Silence after the answer word",
     )
     g.add_argument(
         "--pause-section",
