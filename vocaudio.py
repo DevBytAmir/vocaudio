@@ -57,6 +57,7 @@ MODE_PRESETS: dict[str, tuple[int, int, int, int]] = {
 }
 
 TITLE_GAP_MS = 1000
+TITLE_TRANSLATION_GAP_MS = 400
 
 # ---------------------------------------------------------------------------
 # Output helpers
@@ -166,7 +167,7 @@ def build_section_title(section: dict, cfg: argparse.Namespace) -> AudioSegment:
     if title_src:
         audio += tts_segment(title_src, cfg.lang_source, slow=cfg.slow)
     if title_src and title_tgt:
-        audio += silence(400)
+        audio += silence(TITLE_TRANSLATION_GAP_MS)
     if title_tgt:
         audio += tts_segment(title_tgt, cfg.lang_target)
 
@@ -290,6 +291,26 @@ def filter_sections(sections: list, cfg: argparse.Namespace) -> list:
 # ---------------------------------------------------------------------------
 
 
+def build_session(sections: list, cfg: argparse.Namespace) -> list:
+    """Build the playback order without mutating the deck's lists.
+
+    Args:
+        sections: Filtered sections in deck order.
+        cfg: Resolved CLI configuration namespace.
+
+    Returns:
+        Section dictionaries with word lists in playback order.
+    """
+    rng = random.Random(cfg.seed)
+    session = [{**section, "words": list(section["words"])} for section in sections]
+    if cfg.shuffle_sections:
+        rng.shuffle(session)
+    if cfg.shuffle:
+        for section in session:
+            rng.shuffle(section["words"])
+    return session
+
+
 def generate(sections: list, cfg: argparse.Namespace) -> AudioSegment:
     """Generate the complete study audio track from filtered sections.
 
@@ -308,9 +329,6 @@ def generate(sections: list, cfg: argparse.Namespace) -> AudioSegment:
     """
     combined = AudioSegment.empty()
 
-    if cfg.shuffle_sections:
-        random.shuffle(sections)
-
     total = sum(len(s.get("words", [])) for s in sections)
     done  = 0
 
@@ -321,15 +339,12 @@ def generate(sections: list, cfg: argparse.Namespace) -> AudioSegment:
         title_src = section.get("title_source", section.get("id", ""))
         title_tgt = section.get("title_target", "")
         label     = f"{title_src} / {title_tgt}" if title_tgt else title_src
-        words     = list(section.get("words", []))
+        words     = section["words"]
 
         _err(f"\n  ▶  {label}  ({len(words)} words)")
 
         if cfg.titles:
             combined += build_section_title(section, cfg)
-
-        if cfg.shuffle:
-            random.shuffle(words)
 
         for w in words:
             combined += build_pair(w["source"], w["target"], cfg)
@@ -359,7 +374,7 @@ def show_preview(sections: list, cfg: argparse.Namespace) -> None:
     pairs without generating audio. Output is written to stdout.
 
     Args:
-        sections: Filtered deck sections to preview.
+        sections: Filtered deck sections and words in playback order.
         cfg: Resolved CLI configuration namespace.
     """
     langs    = tts_langs()
@@ -369,14 +384,27 @@ def show_preview(sections: list, cfg: argparse.Namespace) -> None:
 
     _out(f"\n{'━'*56}")
     _out("  PREVIEW")
-    _out(f"  Source language : {src_name} ({cfg.lang_source})")
-    _out(f"  Target language : {tgt_name} ({cfg.lang_target})")
-    _out(f"  Mode            : {cfg.mode.upper()}{'  [REVERSE]' if cfg.reverse else ''}")
-    _out(f"  Shuffle words   : {cfg.shuffle}")
-    _out(f"  Shuffle sections: {cfg.shuffle_sections}")
-    _out(f"  Repeat source   : {cfg.repeat_source}x")
-    _out(f"  Repeat target   : {cfg.repeat_target}x")
-    _out(f"  Slow TTS        : {cfg.slow}")
+    reverse  = "  [REVERSE]" if cfg.reverse else ""
+    rows = [
+        ("Source language", f"{src_name} ({cfg.lang_source})"),
+        ("Target language", f"{tgt_name} ({cfg.lang_target})"),
+        ("Mode", f"{cfg.mode.upper()}{reverse}"),
+        ("Shuffle words", cfg.shuffle),
+        ("Shuffle sections", cfg.shuffle_sections),
+        ("Seed", cfg.seed),
+        ("Repeat source", f"{cfg.repeat_source}x"),
+        ("Repeat target", f"{cfg.repeat_target}x"),
+        ("Slow TTS", cfg.slow),
+        ("Spoken titles", cfg.titles),
+        ("Pause after prompt", f"{cfg.pause_source} ms"),
+        ("Pause after answer", f"{cfg.pause_target} ms"),
+        ("Pause between repeats", f"{cfg.pause_between_repeats} ms"),
+        ("Pause between sections", f"{cfg.pause_section} ms"),
+    ]
+    if cfg.titles:
+        rows.append(("Gap after a title", f"{TITLE_GAP_MS} ms"))
+    for label, value in rows:
+        _out(f"  {label:<23s}: {value}")
     _out(f"{'━'*56}\n")
 
     for section in sections:
@@ -389,8 +417,11 @@ def show_preview(sections: list, cfg: argparse.Namespace) -> None:
 
         _out(f"  [{sid}]  {label}")
         _out(f"      tags: {tags}  |  {len(words)} word(s)")
+        spoken = "yes" if cfg.titles and (title_src or title_tgt) else "no"
+        _out(f"      Spoken title: {spoken}")
+        prompt, answer = ("target", "source") if cfg.reverse else ("source", "target")
         for w in words:
-            _out(f"      {w.get('source', ''):30s}->  {w.get('target', '')}")
+            _out(f"      {w[prompt]:30s}->  {w[answer]}")
         _out()
 
     _out(f"  Total sections : {len(sections)}")
@@ -915,12 +946,11 @@ def main() -> None:
     validate_languages(cfg)
     apply_mode_defaults(cfg)
 
-    if cfg.seed is not None:
-        random.seed(cfg.seed)
-
     sections = filter_sections(sections, cfg)
     if not sections:
         _die("No sections matched the specified filters.")
+
+    sections = build_session(sections, cfg)
 
     if cfg.preview:
         show_preview(sections, cfg)

@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Negative repeat counts and pauses were accepted, so `--repeat-source -1` silently dropped every source word.
 - The section pause was added after the last section, so every file ended in silence.
 - With `--reverse`, the long pause in test mode came after the answer instead of after the prompt. `--pause-source` and `--pause-target` are now the pauses after the prompt and after the answer.
+- `--preview` ignored the shuffle order, the seed, `--no-titles`, `--reverse` and the pause settings. It now shows the same session that is generated, with every pause and repeat count.
 
 ## [1.0.0] - 2026-03-04
 
