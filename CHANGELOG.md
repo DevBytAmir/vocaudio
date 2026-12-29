@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-29
+
 ### Added
 
 - `--no-reverse`, `--no-slow`, `--no-shuffle`, `--no-shuffle-sections` and `--titles`, to turn off a setting from the config file.
@@ -56,5 +58,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--config` reads default settings from a JSON file, and `config.example.json` shows one.
 - README with installation, usage, the options, the deck format and the config file.
 
-[Unreleased]: https://github.com/DevBytAmir/vocaudio/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/DevBytAmir/vocaudio/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/DevBytAmir/vocaudio/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/DevBytAmir/vocaudio/releases/tag/v1.0.0

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vocaudio"
-version = "1.0.0"
+version = "1.1.0"
 description = "A command line tool that turns a JSON vocabulary deck into an MP3 study file"
 readme = "README.md"
 license = { file = "LICENSE" }

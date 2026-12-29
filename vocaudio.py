@@ -21,7 +21,7 @@ Terminology:
     target language - the user's native or reference language.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 __author__  = "DevBytAmir"
 __license__ = "MIT"
 
