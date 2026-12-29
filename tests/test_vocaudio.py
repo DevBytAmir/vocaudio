@@ -615,7 +615,9 @@ class TestBuildPair:
     @patch("vocaudio.tts_segment", return_value=_mock_segment())
     @patch("vocaudio.silence",     return_value=_mock_segment())
     def test_repeat_source_count(self, _sil, mock_tts):
-        cfg = self._make_audio_cfg(reverse=False, repeat_source=3, lang_source="fi", lang_target="en")
+        cfg = self._make_audio_cfg(
+            reverse=False, repeat_source=3, lang_source="fi", lang_target="en",
+        )
         vocaudio.build_pair("koira", "dog", cfg)
         fi_calls = [c for c in mock_tts.call_args_list if c.args[1] == "fi"]
         assert len(fi_calls) == 3

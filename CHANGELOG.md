@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `--no-reverse`, `--no-slow`, `--no-shuffle`, `--no-shuffle-sections` and `--titles`, to turn off a setting from the config file.
+- GitHub Actions CI that runs ruff and mypy, and the tests on Python 3.10 to 3.14 on Linux and on macOS and Windows.
+- Ruff settings in `pyproject.toml`.
 
 ### Changed
 
