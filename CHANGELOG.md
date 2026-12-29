@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A spoken section title is followed by a 1 second gap instead of the section pause.
 - The unknown config key, slow speech and filtering tests now fail when the behaviour they cover is broken.
+- README says which output goes to stdout and which to stderr, and covers the config, deck and timing changes.
 
 ### Fixed
 

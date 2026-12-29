@@ -27,7 +27,7 @@ source word  ->  [pause]  ->  translation  ->  [pause]  ->  next word ...
 ## Requirements
 
 - Python 3.10+
-- ffmpeg
+- ffmpeg and ffprobe on PATH (both ship with ffmpeg)
 
 **Install ffmpeg:**
 
@@ -85,8 +85,11 @@ python vocaudio.py --list-languages
 | Flag | Default | Description |
 |---|---|---|
 | `-i / --input` | required | Vocabulary JSON deck file (CLI or config) |
-| `-o / --output` | `output.mp3` | Output MP3 filename |
+| `-o / --output` | `output.mp3` | Output MP3 filename in an existing folder |
 | `--config` | - | JSON config file for persistent defaults |
+
+The destination is replaced only after the MP3 export succeeds. If a speech
+request fails, the error identifies the text and section.
 
 ### Languages
 
@@ -106,11 +109,11 @@ Priority order: CLI flag -> config file -> deck `meta` block.
 
 **Mode presets:**
 
-| Mode | Pause after prompt | Pause after answer | Repeat source |
-|---|---|---|---|
-| `learning` | 1500 ms | 1000 ms | 2× |
-| `test` | 4000 ms | 500 ms | 1× |
-| `speed` | 600 ms | 400 ms | 2× |
+| Mode | Pause after prompt | Pause after answer | Pause between sections | Repeat source |
+|---|---|---|---|---|
+| `learning` | 1500 ms | 1000 ms | 3000 ms | 2× |
+| `test` | 4000 ms | 500 ms | 3000 ms | 1× |
+| `speed` | 600 ms | 400 ms | 1500 ms | 2× |
 
 ### Repetition
 
@@ -119,6 +122,8 @@ Priority order: CLI flag -> config file -> deck `meta` block.
 | `--repeat-source N` | mode preset | Times to repeat the source word |
 | `--repeat-target N` | `1` | Times to repeat the translation |
 | `--slow` / `--no-slow` | off | Slow TTS for the source language |
+
+Repeat counts must be at least 1.
 
 ### Pauses (milliseconds - each overrides the mode preset)
 
@@ -129,7 +134,7 @@ Priority order: CLI flag -> config file -> deck `meta` block.
 | `--pause-section MS` | Silence between sections |
 | `--pause-between-repeats MS` | Silence between repeated utterances (default: 600) |
 
-In reverse mode the translation is the prompt and the source word is
+Pauses must be zero or greater. In reverse mode the translation is the prompt and the source word is
 the answer. A fixed 1000 ms gap follows a spoken section title. The section
 pause is used only between sections.
 
@@ -140,6 +145,9 @@ pause is used only between sections.
 | `--sections ID,ID,...` | Only include these section IDs |
 | `--exclude-sections ID,ID,...` | Exclude these section IDs |
 | `--tags TAG,TAG,...` | Only include sections matching any of these tags |
+
+IDs and tags are matched without regard to case. Empty items in comma-separated
+filters are ignored.
 
 ### Order
 
@@ -155,9 +163,16 @@ pause is used only between sections.
 |---|---|
 | `--titles` / `--no-titles` | Speak section titles (on by default) |
 | `--preview` | Print the session plan without generating audio |
-| `--list-sections` | Print all section IDs, tags, and word counts, then exit |
+| `--list-sections` | Print all section IDs, tags, and word counts without requiring language codes |
 | `--list-languages` | Print all supported gTTS language codes, then exit |
 | `--version` | Print version and exit |
+
+The preview shows the playback order, including shuffling and reverse mode,
+whether titles will be spoken, and the resolved pause and repeat settings.
+Use the same seed and options to reproduce that order when generating audio.
+
+Informational output (preview, section list, and language list) goes to stdout.
+Progress and errors go to stderr.
 
 ## Deck Format
 
@@ -199,7 +214,10 @@ pause is used only between sections.
 | `sections[].words[].source` | ✅ | Non-empty string in the language being learned |
 | `sections[].words[].target` | ✅ | Non-empty string in your native language |
 
-The deck must be a JSON object. Unknown fields are silently ignored, so you can annotate entries freely without breaking anything.
+The deck must be a JSON object. Unreadable files and invalid decks produce an
+error. Validation errors identify the affected field, such as
+`sections[1].words[0].target`. Unknown fields are silently ignored, so you can
+annotate entries freely without breaking anything.
 
 ## Config File
 
@@ -227,10 +245,11 @@ python vocaudio.py --config config.json
 ```
 
 The config must be a JSON object with option names as keys, without the
-leading `--`. Use `"titles": false` to turn off
-titles. Use JSON booleans for flags, strings for paths, languages, modes and
-comma-separated filters, and integers for numeric options. Unknown keys,
-invalid values, and unreadable files produce an error.
+leading `--`. Use `"titles": false` to turn off titles. Use JSON booleans for
+flags, strings for paths, languages, modes and comma-separated filters, and
+integers for numeric options. Unknown keys,
+invalid values, and unreadable files produce an error. Config validation also
+checks values that CLI flags override.
 
 ## Study Progression
 

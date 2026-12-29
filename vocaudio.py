@@ -77,8 +77,8 @@ def _out(msg: str = "") -> None:
 def _err(msg: str = "") -> None:
     """Write a message to stderr.
 
-    All diagnostic output (errors, warnings, progress) is routed here
-    so that stdout remains clean for machine-readable commands.
+    Progress and errors go to stderr. Informational output such as the
+    preview, section list, and language list goes to stdout.
 
     Args:
         msg: Text to print. Defaults to an empty line.
