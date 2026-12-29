@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - A spoken section title is followed by a 1 second gap instead of the section pause.
+- The unknown config key, slow speech and filtering tests now fail when the behaviour they cover is broken.
 
 ### Fixed
 

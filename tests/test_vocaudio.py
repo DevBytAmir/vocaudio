@@ -12,7 +12,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
@@ -287,11 +287,14 @@ class TestApplyConfig:
         apply_config(cfg, config)
         assert cfg.repeat_target == 3
 
-    def test_rejects_unknown_keys(self):
+    def test_rejects_unknown_keys(self, capsys):
         cfg    = make_cfg()
         config = {"totally_unknown_key": "value"}
-        with pytest.raises(SystemExit):
+        with pytest.raises(SystemExit, match="^1$"):
             apply_config(cfg, config)
+        assert capsys.readouterr().err == (
+            "ERROR: Unknown config key 'totally_unknown_key'\n"
+        )
 
     def test_hyphen_to_underscore_key_conversion(self):
         cfg    = make_cfg(lang_source=None)
@@ -623,7 +626,7 @@ class TestBuildPair:
         cfg = self._make_audio_cfg(slow=True, lang_source="fi", lang_target="en")
         vocaudio.build_pair("koira", "dog", cfg)
         fi_calls = [c for c in mock_tts.call_args_list if c.args[1] == "fi"]
-        assert all(c.kwargs.get("slow") is True for c in fi_calls)
+        assert fi_calls == [call("koira", "fi", slow=True)] * cfg.repeat_source
 
     @patch("vocaudio.tts_segment", return_value=_mock_segment())
     @patch("vocaudio.silence",     return_value=_mock_segment())
@@ -631,7 +634,7 @@ class TestBuildPair:
         cfg = self._make_audio_cfg(slow=True, lang_source="fi", lang_target="en")
         vocaudio.build_pair("koira", "dog", cfg)
         en_calls = [c for c in mock_tts.call_args_list if c.args[1] == "en"]
-        assert all(c.kwargs.get("slow", False) is False for c in en_calls)
+        assert en_calls == [call("dog", "en", slow=False)]
 
 
 # ---------------------------------------------------------------------------
@@ -712,14 +715,19 @@ class TestMainIntegration:
         mock_gen.return_value = mock_audio
 
         deck_path = self._write_deck(tmp_path)
+        deck      = json.loads(deck_path.read_text(encoding="utf-8"))
+        selected  = SAMPLE_SECTIONS[1]
+        deck["sections"].append(selected)
+        deck_path.write_text(json.dumps(deck), encoding="utf-8")
         out_path  = tmp_path / "out.mp3"
 
         with patch.object(mock_audio, "export"), \
              patch("vocaudio.which", return_value="/mock/bin"):
             sys.argv = [
                 "vocaudio", "-i", str(deck_path),
-                "-o", str(out_path),
+                "-o", str(out_path), "--sections", "verbs",
             ]
             vocaudio.main()
 
         mock_gen.assert_called_once()
+        assert mock_gen.call_args.args[0] == [selected]
